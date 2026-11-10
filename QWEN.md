@@ -40,7 +40,7 @@
 - **Сидинг:** через `SupportSQLiteDatabase.execSQL` из `DatabaseSeeder.seed(handle)`. Дёргается явно в `AppContainer.seedIfNeeded()` при `count == 0`.
 - **WIN:** реактивно. `GameScreen` подписан на `Flow<GameEntity>`; когда `status == FINISHED && winnerPlayerId != null` → `WinnerDialog`.
 - **Long-press** — через `pointerInput.detectTapGestures` в `LongPressTextRow`. Не использовать `combinedClickable`, он плохо ложится на `Row` с весом.
-- **Режимы ввода раунда:** `RoundInputViewModel.InputMode { CARDS, MANUAL }`. Переключатель `SingleChoiceSegmentedButtonRow` в `RoundInputScreen` над списком проигравших. В `MANUAL` движок правил не вызывается, `round_cards` не пишутся, `delta_score` берётся из `RoundInput.manualDelta: Map<Long, Int>?` напрямую; в `raw_input_json` пишется `{"mode":"manual","delta":N}`. При смене режима уже введённые данные другой корзины сбрасываются.
+- **Режимы ввода раунда:** `RoundInputViewModel.InputMode { CARDS, MANUAL }`. Переключатель `SingleChoiceSegmentedButtonRow` в `RoundInputScreen` над списком проигравших. В `MANUAL` **per-card** правила не применяются (карт нет), но **FINAL_ADJUSTMENT** применяются — иначе не сработал бы триггер «обнуление при 101». Дельта считается через `RuleEngine.computeManualWith(parsedRules, ctx, manualDelta)`, итог игрока = счёт до раунда + дельта. `round_cards` не пишутся; в `raw_input_json` пишется `{"mode":"manual","delta":N}`. При смене режима уже введённые данные другой корзины сбрасываются.
 - **Snackbar между экранами:** «Раунд N сохранён» показывается на `GameScreen`, не на `RoundInputScreen`. `RoundInputScreen` кладёт номер в `navBackStackEntry.savedStateHandle["saved_round_number"]` и сразу зовёт `onSaved()` (навигация `popBackStack()`). Snackbar по `limitMessage` (превышение лимита карт) живёт на `RoundInputScreen` — мгновенный фидбек, не блокирует навигацию. **Не звонить `showSnackbar` синхронно перед `onSaved()`** — `SnackbarHostState.showSnackbar` suspend-функция с дефолтным `SnackbarDuration.Short` ≈ 4 сек, навигация отложится.
 
 ## Стиль кода
@@ -75,7 +75,7 @@
 Полная версия — в `.qwen/plans/925c7d80-b6a4-475a-99c7-ff8472c1c3cd.md` (план реализации).
 `task.md` (ТЗ) и `TODO.md` (roadmap) в `.gitignore` — это рабочие файлы, в репозиторий не входят.
 
-Краткий статус (на тег v1.1.2):
+Краткий статус (на тег v1.2.2):
 
 - ✅ **MVP** — собран и работает: главное меню → игроки → новая игра → раунд → история → правила.
 - ✅ **v1.0.0** — правила (визуальный редактор), статистика (игры + игроки, детальный экран), итоговая корректировка (FINAL_ADJUSTMENT), CardLimits, миграция БД v1→v2.
@@ -83,7 +83,10 @@
 - ✅ **v1.1.0** — иконка приложения (чёрный фон + пика + «101»).
 - ✅ **v1.1.1** — иконка-сетка (сердечко с градиентом).
 - ✅ **v1.1.2** — фикс правил (дефолты дам/королей, обнуление при 101), ручной ввод дельты в раунде (`InputMode.MANUAL`) для большого числа игроков, мгновенный возврат из раунда через `savedStateHandle`.
-- ⬜ **v1.2+** — backlogs из `TODO.md`:
+- ✅ **v1.2.0** — правки CI (setup-android v4, api-level 37).
+- ✅ **v1.2.1** — чистка UI RoundInputScreen и workflows от шумных комментариев.
+- ✅ **v1.2.2** — в ручном режиме ввода применяются FINAL_ADJUSTMENT-правила (обнуление при 101), стандартный `.gitignore`.
+- ⬜ **v1.3+** — backlogs из `TODO.md`:
   - Распознавание карт через камеру (CameraX + ML Kit).
   - Спец-правила (бонус за единственного короля/даму и т.п.).
   - Удаление/архивирование игроков через swipe (сейчас — иконка-кнопка).
@@ -96,7 +99,7 @@
 - Подпись через `keystore.properties` + 2 Secrets в GitHub (`KEYSTORE_BASE64`, `KEYSTORE_PROPERTIES_BASE64`).
 - Keystore НИКОГДА не коммитится — в `.gitignore` (`keystore.properties`, `keystore/`, `*.jks`, `*.keystore`).
 - APK после сборки переименовывается в `101-counter-v<tag>.apk` шагом `Rename APK with version and tag`.
-- Текущая версия приложения: `versionName = "1.0.1"`, `versionCode = 2`. Меняется в `app/build.gradle.kts` перед каждым релизом.
+- Текущая версия приложения: `versionName = "1.2.2"`, `versionCode = 9`. Меняется в `app/build.gradle.kts` перед каждым релизом.
 - Текущие планы — в README.md («Roadmap» внизу файла). В QWEN.md их не дублируем.
 
 ## Известные особенности среды
@@ -104,3 +107,5 @@
 - `todo_write` в Qwen Code в этой среде заблокирован политикой. Прогресс ведётся в файлах `task.md` и `TODO.md`.
 - Шаблонные `MainActivity.kt`/`Theme.kt`/`Color.kt`/`strings.xml` и т.п. уже заменены — стартовые «Hello Android» / `Purple40` стёрты.
 - `TODO.md`, `task.md`, `.idea/`, `local.properties` — в `.gitignore`, не отслеживаются.
+- **CI гоняет только `:app:testDebugUnitTest`** — instrumentation-тесты (`connectedDebugAndroidTest`) не запускаются. Из-за этого `androidTest` разъехался с MVP (DAO стали `suspend`, а тесты — нет) и не компилировался до 2026-11-06. Проверять компиляцию androidTest-сет стоит явно: `./gradlew :app:assembleDebugAndroidTest`.
+- **adb на этой машине не авторизует эмулятор:** `device unauthorized`, `$ADB_VENDOR_KEYS is not set`. Лечится `adb kill-server` + перезапуск эмулятора (или принять отпечаток ключа на устройстве). Без этого `connectedDebugAndroidTest` не поедет.

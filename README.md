@@ -2,7 +2,7 @@
 
 Android-приложение для ведущего настольной игры «101». Считает очки по настраиваемым правилам, ведёт историю раундов, поддерживает статистику игроков и партий. Распространяется через GitHub Releases.
 
-**Версия:** 1.0.1 (`versionCode = 2`)
+**Версия:** 1.2.2 (`versionCode = 9`)
 
 ## Возможности
 
@@ -44,7 +44,7 @@ Android-приложение для ведущего настольной игр
 
 ```bash
 ./gradlew :app:assembleDebug          # APK без подписи, для отладки
-./gradlew :app:testDebugUnitTest      # юнит-тесты (28 тестов)
+./gradlew :app:testDebugUnitTest      # юнит-тесты (44 теста)
 ./gradlew :app:assembleRelease        # подписанный release APK (требует keystore)
 ```
 
@@ -89,7 +89,7 @@ keyPassword=ТВОЙ_ПАРОЛЬ_КЛЮЧА
 | Файл | Триггер | Что делает |
 |---|---|---|
 | `.github/workflows/ci.yml` | каждый PR и push в `main` | тесты + сборка debug APK |
-| `.github/workflows/release.yml` | push тега `v*` (например `v1.0.1`) | сборка подписанного release APK + публикация в GitHub Releases |
+| `.github/workflows/release.yml` | push тега `v*` (например `v1.2.2`) | сборка подписанного release APK + публикация в GitHub Releases |
 
 ### Настройка GitHub Secrets
 

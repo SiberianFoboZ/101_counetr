@@ -1,30 +1,61 @@
+# ── Сборка: Gradle ───────────────────────────────────────────────
+.gradle/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# ── Kotlin / KSP ─────────────────────────────────────────────────
+.kotlin/
+*.hprof
+
+# ── IDE: Android Studio / IntelliJ IDEA ─────────────────────────
+.idea/
 *.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+*.iws
+*.ipr
+
+# ── Локальная конфигурация окружения ────────────────────────────
 local.properties
 
-# Проектная документация — хранится в отдельном месте, не в репо.
+# ── Логи и временные файлы ──────────────────────────────────────
+*.log
+
+# ── Артефакты сборки и установки ─────────────────────────────────
+*.apk
+*.aab
+*.ap_
+*.aar
+*.dex
+*.class
+bin/
+gen/
+out/
+
+# ── ProGuard / R8 ────────────────────────────────────────────────
+proguard/
+
+# ── Подпись релизных сборок ──────────────────────────────────────
+# Keystore и пароли НИКОГДА не коммитятся: без исходного keystore
+# нельзя выпустить обновление с тем же сертификатом.
+*.jks
+*.keystore
+keystore.properties
+keystore/
+
+# ── Сгенерированные Room-схемы (не нужны, пока нет миграций) ────
+/app/schemas/
+
+# ── Локальные рабочие файлы (не входят в репозиторий) ───────────
 /TODO.md
 /task.md
 /PLANS.md
 
-# Сгенерированные Room-схемы (не нужны, пока не появятся миграции).
-/app/schemas/
+# ── Машинные файлы Gradle ────────────────────────────────────────
+# Генерируется задачей updateDaemonJvm: фиксирует JDK для демона.
+# Локальная настройка — в CI демон запускается на JDK 17.
+gradle/gradle-daemon-jvm.properties
 
-# Keystore и пароли для подписи release-APK. Эти файлы НИКОГДА не должны попадать в репозиторий.
-# Положи их локально (и в GitHub Secrets на CI) — см. README → «Сборка release APK».
-keystore.properties
-keystore/
-*.jks
-*.keystore
+# ── ОС ───────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
