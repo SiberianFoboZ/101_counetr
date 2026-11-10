@@ -235,4 +235,99 @@ class RuleEngineTest {
         )
         assertEquals(0, RuleEngine().compute(listOf(finalRule), ctx))
     }
+
+    @Test
+    fun `manual mode resets score when total reaches 101`() {
+        // Тот же seed-правило, что и в БД: total_score == 101 → delta -101.
+        val finalRule = rule(
+            name = "Обнуление при 101",
+            code = "_final",
+            priority = 1000,
+            json = """
+                { "version": 2,
+                  "kind": "final_adjustment",
+                  "match": { "nominal": {"op":"any"}, "suit":"any",
+                             "condition": {"op":"==","left":"total_score","right":{"type":"const","value":101}} },
+                  "then": {"type":"const","value":-101},
+                  "else": {"type":"base_value"} }
+            """.trimIndent(),
+        )
+        // Счёт до раунда 95, вручную введено +6 → итог 101 → обнуление.
+        val ctx = RuleContext(
+            settings = settings,
+            cardDefs = cardDefs,
+            hand = handOf(),
+            totalScoreBeforeRound = 95,
+        )
+        assertEquals(6 + (-101), RuleEngine().computeManual(listOf(finalRule), ctx, 6))
+    }
+
+    @Test
+    fun `manual mode resets score when total passes 101`() {
+        // Вариант правила «total_score ≥ 101 → вычесть итог»: игрок перескакивает 101.
+        val finalRule = rule(
+            name = "Обнуление при 101",
+            code = "_final",
+            priority = 1000,
+            json = """
+                { "version": 2,
+                  "kind": "final_adjustment",
+                  "match": { "nominal": {"op":"any"}, "suit":"any",
+                             "condition": {"op":">=","left":"total_score","right":{"type":"const","value":101}} },
+                  "then": {"type":"subtract_total"},
+                  "else": {"type":"const","value":0} }
+            """.trimIndent(),
+        )
+        val ctx = RuleContext(
+            settings = settings,
+            cardDefs = cardDefs,
+            hand = handOf(),
+            totalScoreBeforeRound = 95,
+        )
+        // 95 + 10 = 105 → вычитаем весь итог: 10 - 105 = -95.
+        assertEquals(10 + (-105), RuleEngine().computeManual(listOf(finalRule), ctx, 10))
+    }
+
+    @Test
+    fun `manual mode keeps delta when total stays below 101`() {
+        val finalRule = rule(
+            name = "Обнуление при 101",
+            code = "_final",
+            priority = 1000,
+            json = """
+                { "version": 2,
+                  "kind": "final_adjustment",
+                  "match": { "nominal": {"op":"any"}, "suit":"any",
+                             "condition": {"op":"==","left":"total_score","right":{"type":"const","value":101}} },
+                  "then": {"type":"const","value":-101},
+                  "else": {"type":"base_value"} }
+            """.trimIndent(),
+        )
+        val ctx = RuleContext(
+            settings = settings,
+            cardDefs = cardDefs,
+            hand = handOf(),
+            totalScoreBeforeRound = 50,
+        )
+        assertEquals(6, RuleEngine().computeManual(listOf(finalRule), ctx, 6))
+    }
+
+    @Test
+    fun `manual mode ignores per card rules`() {
+        // В ручном режиме карт нет: per-card правила не применяются, берётся только
+        // введённая дельта. Даже если в контексте лежит рука, её номиналы не учитываются.
+        val perCard = rule("Базовая: 6", "6", 10, """
+            { "version": 2,
+              "match": { "nominal": {"op":"any"}, "suit":"any" },
+              "then": {"type":"base_value"},
+              "else": {"type":"base_value"} }
+        """.trimIndent())
+        val ctx = RuleContext(
+            settings = settings,
+            cardDefs = cardDefs,
+            hand = handOf("6" to 1),
+            totalScoreBeforeRound = 50,
+        )
+        assertEquals(6, RuleEngine().computeManual(listOf(perCard), ctx, 6))
+    }
 }

@@ -132,7 +132,19 @@ class GamesRepository(
 
             val delta: Int = when {
                 isWinner -> input.winnerDelta
-                isManual -> manual!![gp.id] ?: 0
+                isManual -> {
+                    // Ручной режим: карт нет, поэтому per-card правила не применяются.
+                    // Финальные корректировки (обнуление при 101) — применяются,
+                    // иначе игрок, набравший 101 вручную, не сбросится.
+                    val manualDelta = manual!![gp.id] ?: 0
+                    val ctx = RuleContext(
+                        settings = settings,
+                        cardDefs = cardDefs,
+                        hand = RoundHand(cards = emptyList()),
+                        totalScoreBeforeRound = gamePlayerDao.totalScore(input.gameId, gp.id),
+                    )
+                    engine.computeManualWith(parsedRules, ctx, manualDelta)
+                }
                 else -> {
                     val cards = hand
                         .filter { it.value > 0 }

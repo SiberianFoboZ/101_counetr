@@ -53,7 +53,7 @@ class GamesRepositoryTest {
     fun tearDown() { db.close() }
 
     @Test
-    fun rejectsFewerThan2() {
+    fun rejectsFewerThan2() = runBlocking {
         val ids = db.playerDao().listActive().take(1).map { it.id }
         val ex = assertThrows(IllegalArgumentException::class.java) {
             runBlocking { repo.startGame(NewGameInput(thresholdScore = 101, selectedPlayerIds = ids)) }
@@ -62,7 +62,7 @@ class GamesRepositoryTest {
     }
 
     @Test
-    fun rejectsMoreThan10() {
+    fun rejectsMoreThan10() = runBlocking {
         val ids = db.playerDao().listActive().take(11).map { it.id }
         assertThrows(IllegalArgumentException::class.java) {
             runBlocking { repo.startGame(NewGameInput(thresholdScore = 101, selectedPlayerIds = ids)) }
@@ -70,18 +70,77 @@ class GamesRepositoryTest {
     }
 
     @Test
-    fun startGameSucceedsFor2to10() {
+    fun startGameSucceedsFor2to10() = runBlocking {
         val ids = db.playerDao().listActive().take(10).map { it.id }
-        val gameId = runBlocking { repo.startGame(NewGameInput(thresholdScore = 101, selectedPlayerIds = ids)) }
+        val gameId = repo.startGame(NewGameInput(thresholdScore = 101, selectedPlayerIds = ids))
         assertTrue(gameId > 0)
         assertEquals(10, db.gamePlayerDao().listByGame(gameId).size)
     }
 
     @Test
-    fun pauseChangesStatus() {
+    fun pauseChangesStatus() = runBlocking {
         val ids = db.playerDao().listActive().take(3).map { it.id }
-        val gameId = runBlocking { repo.startGame(NewGameInput(thresholdScore = 101, selectedPlayerIds = ids)) }
-        runBlocking { repo.pause(gameId) }
+        val gameId = repo.startGame(NewGameInput(thresholdScore = 101, selectedPlayerIds = ids))
+        repo.pause(gameId)
         assertEquals("PAUSED", db.gameDao().byId(gameId)?.status)
+    }
+
+    @Test
+    fun manualRoundResetsScoreWhenTotalReaches101() = runBlocking {
+        // Регресс: в ручном режиме движок правил не вызывался, поэтому правило
+        // «обнуление при 101» не срабатывало.
+        val ids = db.playerDao().listActive().take(2).map { it.id }
+        val gameId = repo.startGame(NewGameInput(thresholdScore = 101, selectedPlayerIds = ids))
+        val gpIds = db.gamePlayerDao().listByGame(gameId).map { it.id }
+
+        // Набираем игроку 95 очков: 50 + 45 двумя ручными раундами.
+        repo.saveRound(
+            RoundInput(
+                gameId = gameId,
+                winnerGamePlayerId = null,
+                manualDelta = mapOf(gpIds[0] to 50),
+            ),
+        )
+        repo.saveRound(
+            RoundInput(
+                gameId = gameId,
+                winnerGamePlayerId = null,
+                manualDelta = mapOf(gpIds[0] to 45),
+            ),
+        )
+        assertEquals(95, db.gamePlayerDao().totalScore(gameId, gpIds[0]))
+
+        // +6 → ровно 101 → счёт обнуляется.
+        repo.saveRound(
+            RoundInput(
+                gameId = gameId,
+                winnerGamePlayerId = null,
+                manualDelta = mapOf(gpIds[0] to 6),
+            ),
+        )
+        assertEquals(0, db.gamePlayerDao().totalScore(gameId, gpIds[0]))
+    }
+
+    @Test
+    fun manualRoundKeepsScoreBelow101() = runBlocking {
+        val ids = db.playerDao().listActive().take(2).map { it.id }
+        val gameId = repo.startGame(NewGameInput(thresholdScore = 101, selectedPlayerIds = ids))
+        val gpIds = db.gamePlayerDao().listByGame(gameId).map { it.id }
+
+        repo.saveRound(
+            RoundInput(
+                gameId = gameId,
+                winnerGamePlayerId = null,
+                manualDelta = mapOf(gpIds[0] to 50),
+            ),
+        )
+        repo.saveRound(
+            RoundInput(
+                gameId = gameId,
+                winnerGamePlayerId = null,
+                manualDelta = mapOf(gpIds[0] to 6),
+            ),
+        )
+        assertEquals(56, db.gamePlayerDao().totalScore(gameId, gpIds[0]))
     }
 }

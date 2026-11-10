@@ -100,7 +100,54 @@ class RuleEngine {
         }
 
         // Фаза 2: final-adjustment правила (например «обнулить при total ≥ 101»).
-        val totalAfter = ctx.totalScoreBeforeRound + rawDelta
+        return rawDelta + computeFinalAdjustments(parsedRules, ctx, rawDelta)
+    }
+
+    /**
+     * Дельта раунда в ручном режиме ввода: карт нет, поэтому per-card правила не
+     * применяются, но финальные корректировки (обнуление при 101 и т.п.) — применяются.
+     * Итоговый счёт игрока считается так же, как в режиме карт: счёт до раунда
+     * плюс введённая дельта.
+     */
+    fun computeManual(
+        rules: List<RuleEntity>,
+        ctx: RuleContext,
+        manualDelta: Int,
+    ): Int {
+        val parsed = rules
+            .filter { it.enabled }
+            .mapNotNull { rule ->
+                val def = RuleDefinition.parseOrNull(rule.definitionJson) ?: return@mapNotNull null
+                rule to def
+            }
+            .sortedByDescending { it.first.priority }
+        return computeManualWith(parsed, ctx, manualDelta)
+    }
+
+    /**
+     * Дельта раунда в ручном режиме ввода: карт нет, поэтому per-card правила не
+     * применяются, но финальные корректировки (обнуление при 101 и т.п.) — применяются.
+     * Итоговый счёт игрока считается так же, как в режиме карт: счёт до раунда
+     * плюс введённая дельта.
+     */
+    fun computeManualWith(
+        parsedRules: List<Pair<RuleEntity, RuleDefinition.Rule>>,
+        ctx: RuleContext,
+        manualDelta: Int,
+    ): Int = manualDelta + computeFinalAdjustments(parsedRules, ctx, manualDelta)
+
+    /**
+     * Только финальные корректировки (FINAL_ADJUSTMENT), без per-card фазы.
+     *
+     * @param roundDelta дельта раунда до корректировок; итог игрока для условия —
+     *   это `ctx.totalScoreBeforeRound + roundDelta`.
+     */
+    private fun computeFinalAdjustments(
+        parsedRules: List<Pair<RuleEntity, RuleDefinition.Rule>>,
+        ctx: RuleContext,
+        roundDelta: Int,
+    ): Int {
+        val totalAfter = ctx.totalScoreBeforeRound + roundDelta
         val finalAdjustments = parsedRules.filter { it.second.kind == RuleDefinition.Kind.FINAL_ADJUSTMENT }
         var finalDelta = 0
         for ((_, def) in finalAdjustments) {
@@ -114,8 +161,7 @@ class RuleEngine {
             val value = resolveFinalAction(def.then, totalAfter)
             finalDelta += value
         }
-
-        return rawDelta + finalDelta
+        return finalDelta
     }
 
     private fun resolveFinalAction(action: RuleDefinition.Action, totalAfter: Int): Int =
