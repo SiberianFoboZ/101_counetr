@@ -27,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,15 +36,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import com.counter.game.AppContainer
+import com.counter.game.data.entity.GameStatus
+import com.counter.game.ui.common.ConfirmDialog
 import com.counter.game.ui.common.WinnerDialog
 import com.counter.game.ui.viewModelFactory
 
@@ -59,14 +57,32 @@ fun GameScreen(
     onBack: () -> Unit,
     onRound: (Long) -> Unit,
     onHistory: (Long) -> Unit,
+    onNewGame: (Long) -> Unit,
     navBackStackEntry: NavBackStackEntry? = null,
 ) {
     val vm: GameViewModel = viewModel(factory = viewModelFactory(container))
     val state by vm.state.collectAsState()
     var winnerShown by remember { mutableStateOf<String?>(null) }
+    var restartDialogShown by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val isFinished = state.game?.status == GameStatus.FINISHED.name
 
     LaunchedEffect(gameId) { vm.load(gameId) }
+
+    // Новая игра с тем же набором игроков: VM создала её и отдала id — уходим на этот экран.
+    LaunchedEffect(state.newGameId) {
+        state.newGameId?.let { id ->
+            onNewGame(id)
+            vm.consumeNewGameId()
+        }
+    }
+
+    LaunchedEffect(state.errorMessage) {
+        state.errorMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            vm.consumeError()
+        }
+    }
 
     // Подхватываем результат «Раунд N сохранён», который кладёт RoundInputScreen в
     // savedStateHandle предыдущего backstack entry. Показываем snackbar здесь — иначе
@@ -81,19 +97,8 @@ fun GameScreen(
         }
     }
 
-    // Автопауза: если экран уходит в фон (нажали back, свернули приложение, нажали «Домой»),
-    // и игра при этом IN_PROGRESS — переводим в PAUSED. При повторном открытии юзер увидит
-    // её как доступную для «Продолжить» с главного экрана.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
-                vm.autoPauseIfActive()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    val leaveGame = { vm.pauseAndLeave(gameId, onBack) }
+    androidx.activity.compose.BackHandler(onBack = leaveGame)
 
     LaunchedEffect(state.winnerName) {
         state.winnerName?.let {
@@ -108,7 +113,7 @@ fun GameScreen(
             TopAppBar(
                 title = { Text("Игра #$gameId") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = leaveGame) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "В меню")
                     }
                 },
@@ -157,7 +162,7 @@ fun GameScreen(
                 }
                 Button(
                     onClick = { onRound(gameId) },
-                    enabled = state.game?.status != com.counter.game.data.entity.GameStatus.FINISHED.name,
+                    enabled = !isFinished,
                     modifier = Modifier.fillMaxWidth().sizeIn(minHeight = 48.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color.Black,
@@ -175,12 +180,27 @@ fun GameScreen(
                     Icon(Icons.Default.History, contentDescription = null, tint = Color.Black)
                     Text(" История", color = Color.Black)
                 }
-                Button(
-                    onClick = { vm.finishGame(onBack) },
-                    modifier = Modifier.fillMaxWidth().sizeIn(minHeight = 48.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = Color.White),
-                ) {
-                    Text("Завершить игру", color = Color.White)
+                if (isFinished) {
+                    Button(
+                        onClick = { restartDialogShown = true },
+                        enabled = !state.isRestarting,
+                        modifier = Modifier.fillMaxWidth().sizeIn(minHeight = 48.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.Black,
+                            contentColor = Color.White,
+                            disabledContainerColor = Color(0xFFBDBDBD),
+                        ),
+                    ) {
+                        Text(if (state.isRestarting) "Создаём игру…" else "Новая игра с теми же игроками")
+                    }
+                } else {
+                    Button(
+                        onClick = { vm.finishGame(onBack) },
+                        modifier = Modifier.fillMaxWidth().sizeIn(minHeight = 48.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = Color.White),
+                    ) {
+                        Text("Завершить игру", color = Color.White)
+                    }
                 }
             }
         }
@@ -188,5 +208,19 @@ fun GameScreen(
 
     winnerShown?.let { name ->
         WinnerDialog(winnerName = name, onDismiss = { winnerShown = null })
+    }
+
+    if (restartDialogShown) {
+        ConfirmDialog(
+            title = "Новая игра",
+            text = "Создать новую игру с этими же игроками? Очки и раунды начнутся с нуля.",
+            confirmLabel = "Создать",
+            dismissLabel = "Отмена",
+            onConfirm = {
+                restartDialogShown = false
+                vm.restartWithSamePlayers()
+            },
+            onDismiss = { restartDialogShown = false },
+        )
     }
 }

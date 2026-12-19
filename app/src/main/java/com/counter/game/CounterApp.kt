@@ -69,6 +69,7 @@ class AppContainer private constructor(
                 db = db,
                 gameDao = db.gameDao(),
                 gamePlayerDao = db.gamePlayerDao(),
+                playerDao = db.playerDao(),
                 roundDao = db.roundDao(),
                 roundEntryDao = db.roundEntryDao(),
                 rulesRepo = rulesRepo,

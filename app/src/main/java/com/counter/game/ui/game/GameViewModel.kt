@@ -22,18 +22,29 @@ data class GameState(
     val players: List<GamePlayerWithScore> = emptyList(),
     val winnerName: String? = null,
     val threshold: Int = 101,
+    val isRestarting: Boolean = false,
+    val newGameId: Long? = null,
+    val errorMessage: String? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GameViewModel(private val container: AppContainer) : ViewModel() {
 
     private val gameIdFlow = MutableStateFlow<Long?>(null)
+    private val transientFlow = MutableStateFlow(Transient())
 
-    val state: StateFlow<GameState> = gameIdFlow
-        .flatMapLatest { id ->
+    val state: StateFlow<GameState> = combine(
+        gameIdFlow.flatMapLatest { id ->
             if (id == null) flowOf(GameState()) else gameStateFlow(id)
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GameState())
+        },
+        transientFlow,
+    ) { gameState, transient ->
+        gameState.copy(
+            isRestarting = transient.isRestarting,
+            newGameId = transient.newGameId,
+            errorMessage = transient.errorMessage,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GameState())
 
     private fun gameStateFlow(gameId: Long): Flow<GameState> = combine(
         container.database.gameDao().observe(gameId),
@@ -64,15 +75,44 @@ class GameViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /**
-     * Вызывается при ON_STOP экрана игры. Ставит игру на паузу только если она ещё
-     * IN_PROGRESS — не трогает уже завершённые или на паузе.
+     * Создаёт новую игру с тем же набором игроков, что и текущая. Новый id приходит
+     * в [GameState.newGameId] — экран на него уходит.
      */
-    fun autoPauseIfActive() {
+    fun restartWithSamePlayers() {
         val id = gameIdFlow.value ?: return
-        val current = state.value.game ?: return
-        if (current.status != GameStatus.IN_PROGRESS.name) return
+        if (transientFlow.value.isRestarting) return
+        transientFlow.value = transientFlow.value.copy(isRestarting = true, errorMessage = null)
         viewModelScope.launch {
-            container.gamesRepository.pause(id)
+            try {
+                val newGameId = container.gamesRepository.restartWithSamePlayers(id)
+                transientFlow.value = transientFlow.value.copy(isRestarting = false, newGameId = newGameId)
+            } catch (t: Throwable) {
+                transientFlow.value = transientFlow.value.copy(
+                    isRestarting = false,
+                    errorMessage = t.message ?: "Не удалось создать новую игру",
+                )
+            }
         }
     }
+
+    fun consumeNewGameId() {
+        transientFlow.value = transientFlow.value.copy(newGameId = null)
+    }
+
+    fun consumeError() {
+        transientFlow.value = transientFlow.value.copy(errorMessage = null)
+    }
+
+    fun pauseAndLeave(id: Long, onBack: () -> Unit) {
+        viewModelScope.launch {
+            container.gamesRepository.pause(id)
+            onBack()
+        }
+    }
+
+    private data class Transient(
+        val isRestarting: Boolean = false,
+        val newGameId: Long? = null,
+        val errorMessage: String? = null,
+    )
 }

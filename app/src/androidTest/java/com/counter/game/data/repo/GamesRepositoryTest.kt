@@ -39,6 +39,7 @@ class GamesRepositoryTest {
             db = db,
             gameDao = db.gameDao(),
             gamePlayerDao = db.gamePlayerDao(),
+            playerDao = db.playerDao(),
             roundDao = db.roundDao(),
             roundEntryDao = db.roundEntryDao(),
             rulesRepo = rules,
@@ -47,6 +48,21 @@ class GamesRepositoryTest {
         )
         // 12 игроков для теста лимитов.
         repeat(12) { players.add("Игрок ${it + 1}") }
+    }
+
+    @Test
+    fun gameThresholdIsFixedAndFinishedGameStaysFinished() = runBlocking {
+        val ids = db.playerDao().listActive().take(2).map { it.id }
+        val gameId = repo.startGame(NewGameInput(20, ids))
+        val players = db.gamePlayerDao().listByGame(gameId)
+        val result = repo.saveRound(
+            RoundInput(gameId, players.first().id, manualDelta = mapOf(players.last().id to 21)),
+        )
+        assertEquals(20, result.thresholdScore)
+        assertEquals(ids.first(), result.winnerPlayerId)
+        repo.pause(gameId)
+        repo.resume(gameId)
+        assertEquals("FINISHED", db.gameDao().byId(gameId)?.status)
     }
 
     @After
@@ -62,7 +78,7 @@ class GamesRepositoryTest {
     }
 
     @Test
-    fun rejectsMoreThan10() = runBlocking {
+    fun rejectsMoreThan10() = runBlocking<Unit> {
         val ids = db.playerDao().listActive().take(11).map { it.id }
         assertThrows(IllegalArgumentException::class.java) {
             runBlocking { repo.startGame(NewGameInput(thresholdScore = 101, selectedPlayerIds = ids)) }
@@ -142,5 +158,37 @@ class GamesRepositoryTest {
             ),
         )
         assertEquals(56, db.gamePlayerDao().totalScore(gameId, gpIds[0]))
+    }
+
+    @Test
+    fun restartWithSamePlayersCopiesRosterAndResetsScores() = runBlocking {
+        val ids = db.playerDao().listActive().take(3).map { it.id }
+        val gameId = repo.startGame(NewGameInput(thresholdScore = 101, selectedPlayerIds = ids))
+        val gpIds = db.gamePlayerDao().listByGame(gameId).map { it.id }
+        repo.saveRound(
+            RoundInput(
+                gameId = gameId,
+                winnerGamePlayerId = null,
+                manualDelta = mapOf(gpIds[0] to 50),
+            ),
+        )
+
+        val newGameId = repo.restartWithSamePlayers(gameId)
+
+        assertTrue(newGameId != gameId)
+        assertEquals("IN_PROGRESS", db.gameDao().byId(newGameId)?.status)
+        val newPlayers = db.gamePlayerDao().listByGame(newGameId)
+        assertEquals(
+            db.gamePlayerDao().listByGame(gameId).map { it.playerId },
+            newPlayers.map { it.playerId },
+        )
+        // Порядок мест сохранён, очки обнулены.
+        assertEquals(
+            db.gamePlayerDao().listByGame(gameId).map { it.seatOrder },
+            newPlayers.map { it.seatOrder },
+        )
+        assertEquals(0, db.gamePlayerDao().totalScore(newGameId, newPlayers[0].id))
+        // Очки прошлой игры не тронуты.
+        assertEquals(50, db.gamePlayerDao().totalScore(gameId, gpIds[0]))
     }
 }

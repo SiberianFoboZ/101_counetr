@@ -14,7 +14,13 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import kotlinx.coroutines.launch
 import androidx.navigation.navArgument
 import com.counter.game.ui.game.GameScreen
 import com.counter.game.ui.history.HistoryScreen
@@ -76,6 +82,31 @@ class MainActivity : ComponentActivity() {
 @androidx.compose.runtime.Composable
 private fun CounterNavHost(container: com.counter.game.AppContainer) {
     val navController = rememberNavController()
+    // Наблюдаем за Activity, чтобы переход к картам или истории не ставил игру на паузу.
+    val entry by navController.currentBackStackEntryAsState()
+    val gameEntry = when (entry?.destination?.route) {
+        Routes.Game.path, Routes.RoundInput.path -> entry
+        Routes.History.path -> navController.previousBackStackEntry?.takeIf {
+            it.destination.route == Routes.Game.path
+        }
+        else -> null
+    }
+    val gameId = gameEntry?.arguments?.getLong(Routes.Game.ARG)
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
+    DisposableEffect(gameId, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (gameId != null) {
+                when (event) {
+                    Lifecycle.Event.ON_STOP -> scope.launch { container.gamesRepository.pause(gameId) }
+                    Lifecycle.Event.ON_START -> scope.launch { container.gamesRepository.resume(gameId) }
+                    else -> Unit
+                }
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     NavHost(navController = navController, startDestination = Routes.Home.path) {
         composable(Routes.Home.path) {
             HomeScreen(
@@ -154,6 +185,13 @@ private fun CounterNavHost(container: com.counter.game.AppContainer) {
                 onBack = { navController.popBackStack(Routes.Home.path, inclusive = false) },
                 onRound = { gid -> navController.navigate(Routes.RoundInput.build(gid)) },
                 onHistory = { gid -> navController.navigate(Routes.History.build(gid)) },
+                onNewGame = { gid ->
+                    // Новая игра с тем же набором игроков: текущий экран игры заменяем,
+                    // чтобы «назад» из новой игры вёл на главный экран, а не в прошлую игру.
+                    navController.navigate(Routes.Game.build(gid)) {
+                        popUpTo(Routes.Game.path) { inclusive = true }
+                    }
+                },
             )
         }
         composable(

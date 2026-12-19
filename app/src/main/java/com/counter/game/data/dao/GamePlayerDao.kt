@@ -29,21 +29,11 @@ interface GamePlayerDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(players: List<GamePlayerEntity>): List<Long>
 
-    @Query(
-        """
-        SELECT gp.id AS id, gp.player_id AS playerId, gp.display_name AS displayName,
-               gp.seat_order AS seatOrder,
-               COALESCE((
-                   SELECT SUM(re.delta_score) FROM round_entries re
-                   JOIN rounds r ON r.id = re.round_id
-                   WHERE re.game_player_id = gp.id AND r.game_id = gp.game_id
-               ), 0) AS totalScore
-        FROM game_players gp
-        WHERE gp.game_id = :gameId
-        ORDER BY gp.seat_order ASC
-        """,
-    )
+    @Query(SCORES_SQL)
     fun observeWithScores(gameId: Long): Flow<List<GamePlayerWithScore>>
+
+    @Query(SCORES_SQL)
+    suspend fun scores(gameId: Long): List<GamePlayerWithScore>
 
     @Query(
         """
@@ -56,3 +46,15 @@ interface GamePlayerDao {
     )
     suspend fun totalScore(gameId: Long, gamePlayerId: Long): Int
 }
+private const val SCORES_SQL = """
+        SELECT gp.id AS id, gp.player_id AS playerId, gp.display_name AS displayName,
+               gp.seat_order AS seatOrder,
+               COALESCE((
+                   SELECT SUM(re.delta_score) FROM round_entries re
+                   JOIN rounds r ON r.id = re.round_id
+                   WHERE re.game_player_id = gp.id AND r.game_id = gp.game_id
+               ), 0) AS totalScore
+        FROM game_players gp
+        WHERE gp.game_id = :gameId
+        ORDER BY gp.seat_order ASC
+        """

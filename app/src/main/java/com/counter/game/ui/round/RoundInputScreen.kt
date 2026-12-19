@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,11 +21,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -36,15 +40,12 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -72,6 +73,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -176,8 +178,16 @@ fun RoundInputScreen(
                 },
                 actions = {
                     if (!first) {
+                        val canUndo = state.lastEdit != null && !state.isSaving
+                        val colors = MaterialTheme.colorScheme
                         IconButton(
-                            enabled = state.lastEdit != null && !state.isSaving,
+                            enabled = canUndo,
+                            modifier = Modifier.padding(end = 12.dp)
+                                .size(width = 64.dp, height = 56.dp)
+                                .background(
+                                    if (canUndo) colors.primary else colors.onSurface.copy(alpha = 0.06f),
+                                    RoundedCornerShape(16.dp),
+                                ),
                             onClick = {
                                 val id = vm.undo() ?: return@IconButton
                                 if (cards) activeId = id else {
@@ -185,7 +195,14 @@ fun RoundInputScreen(
                                     if (index >= 0) scope.launch { listState.animateScrollToItem(2 + index) }
                                 }
                             },
-                        ) { Icon(Icons.AutoMirrored.Filled.Undo, "Отменить последнее действие") }
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Undo,
+                                "Отменить последнее действие",
+                                modifier = Modifier.size(34.dp),
+                                tint = if (canUndo) colors.onPrimary else colors.onSurface.copy(alpha = 0.38f),
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -339,24 +356,46 @@ private fun HandEditor(
                     tabs.animateScrollToItem(index)
                 }
             }
-            LazyRow(
-                state = tabs,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(players, key = { it.id }) { p ->
-                    FilterChip(
-                        selected = active.id == p.id,
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = colors.primary,
-                            selectedLabelColor = colors.onPrimary,
-                        ),
-                        onClick = { select(p.id) },
-                        leadingIcon = if (state.isComplete(p.id)) {
-                            { Icon(Icons.Default.Check, "Заполнено", Modifier.size(16.dp),
-                                tint = if (active.id == p.id) colors.onPrimary else colors.onSurface) }
-                        } else null,
-                        label = { Text("${p.displayName} · ${state.handCounts[p.id].orEmpty().values.sum()}") },
-                    )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // Ширина не меняется, когда появляется галочка или растёт счётчик.
+                val gap = 12.dp
+                val fitsAll = maxWidth + gap >= (88.dp + gap) * players.size
+                val slots = if (fitsAll) players.size else ((maxWidth + gap) / (100.dp + gap)).toInt().coerceAtLeast(2)
+                val peek = if (players.size > slots) 32.dp else 0.dp
+                val width = (maxWidth - gap * (slots - 1) - peek) / slots
+                LazyRow(
+                    modifier = Modifier.selectableGroup(),
+                    state = tabs,
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                ) {
+                    items(players, key = { it.id }) { p ->
+                        val selected = active.id == p.id
+                        val shape = RoundedCornerShape(14.dp)
+                        val content = if (selected) colors.onPrimary else colors.onSurface
+                        Column(
+                            modifier = Modifier.width(width)
+                                .background(if (selected) colors.primary else colors.surface, shape)
+                                .border(1.dp, if (selected) colors.primary else colors.outline, shape)
+                                .selectable(selected, enabled = !state.isSaving, role = Role.Tab) { select(p.id) }
+                                .sizeIn(minHeight = 64.dp).padding(horizontal = 6.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                p.displayName, color = content, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (state.isComplete(p.id)) {
+                                    Icon(Icons.Default.Check, "Заполнено", Modifier.size(20.dp), tint = content)
+                                }
+                                Text("${state.handCounts[p.id].orEmpty().values.sum()} шт.", color = content, fontSize = 14.sp)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -446,11 +485,16 @@ private fun WinnerOption(label: String, score: Int?, selected: Boolean, onClick:
             .background(colors.surface, shape)
             .border(if (selected) 2.dp else 1.dp, if (selected) colors.primary else colors.outline, shape)
             .selectable(selected, role = Role.RadioButton, onClick = onClick)
-            .sizeIn(minHeight = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+            .sizeIn(minHeight = 68.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected, onClick = null)
+        Box(
+            Modifier.size(28.dp).border(2.dp, if (selected) colors.primary else colors.outline, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) Box(Modifier.size(16.dp).background(colors.primary, CircleShape))
+        }
         Text(label, Modifier.weight(1f), color = colors.onSurface,
             fontSize = 17.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
         if (score != null) Text(score.toString(), color = colors.onSurface, fontWeight = FontWeight.SemiBold)

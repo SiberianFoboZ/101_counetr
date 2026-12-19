@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.counter.game.data.dao.GameDao
 import com.counter.game.data.dao.GamePlayerDao
 import com.counter.game.data.dao.GamePlayerWithScore
+import com.counter.game.data.dao.PlayerDao
 import com.counter.game.data.dao.RoundDao
 import com.counter.game.data.dao.RoundEntryDao
 import com.counter.game.data.db.AppDatabase
@@ -43,6 +44,7 @@ class GamesRepository(
     private val db: AppDatabase,
     private val gameDao: GameDao,
     private val gamePlayerDao: GamePlayerDao,
+    private val playerDao: PlayerDao,
     private val roundDao: RoundDao,
     private val roundEntryDao: RoundEntryDao,
     private val rulesRepo: RulesRepository,
@@ -75,6 +77,30 @@ class GamesRepository(
         }
     }
 
+    /**
+     * Создаёт новую игру с тем же набором игроков, что и в [sourceGameId].
+     * Раунды и очки не переносятся — новая игра стартует с нуля, порог берётся из настроек.
+     * Порядок игроков (seat_order) сохраняется, имена — актуальные из справочника игроков
+     * (на случай, если игрока переименовали после прошлой игры).
+     */
+    suspend fun restartWithSamePlayers(sourceGameId: Long): Long {
+        val sourcePlayers = gamePlayerDao.listByGame(sourceGameId)
+        require(sourcePlayers.size in 2..10) {
+            "Game $sourceGameId has ${sourcePlayers.size} players, cannot restart"
+        }
+        val names = sourcePlayers.associate { gp ->
+            gp.playerId to (playerDao.byId(gp.playerId)?.name ?: gp.displayName)
+        }
+        val settings = settingsRepo.get()
+        return startGame(
+            NewGameInput(
+                thresholdScore = settings.thresholdScore,
+                selectedPlayerIds = sourcePlayers.map { it.playerId },
+                displayNames = names,
+            ),
+        )
+    }
+
     suspend fun pause(gameId: Long) {
         gameDao.setStatus(gameId, GameStatus.PAUSED.name)
     }
@@ -94,30 +120,30 @@ class GamesRepository(
     suspend fun latestPausedId(): Long? = gameDao.latestByStatus(GameStatus.PAUSED.name)?.id
 
     suspend fun saveRound(input: RoundInput): RoundResult = db.withTransaction {
-        val settings = settingsRepo.get()
+        val game = requireNotNull(gameDao.byId(input.gameId)) { "Игра не найдена" }
+        require(game.status != GameStatus.FINISHED.name) { "Игра уже завершена" }
+        val settings = settingsRepo.get().copy(thresholdScore = game.thresholdScore)
         val cardDefs = cardRepo.listAll().associateBy { it.code }
-        val enabledRules = rulesRepo.listEnabled()
-
-        // Парсим правила ОДИН РАЗ для всего раунда, чтобы не парсить 12×N раз.
-        val parsedRules = enabledRules.mapNotNull { rule ->
-            val def = com.counter.game.engine.RuleDefinition.parseOrNull(rule.definitionJson)
-                ?: return@mapNotNull null
-            rule to def
-        }
+        val parsedRules = engine.prepare(rulesRepo.listEnabled())
 
         val roundNumber = roundDao.maxRoundNumber(input.gameId) + 1
         val roundId = roundDao.insert(
             RoundEntity(gameId = input.gameId, roundNumber = roundNumber),
         )
-        val gamePlayers = gamePlayerDao.listByGame(input.gameId)
+        val before = gamePlayerDao.scores(input.gameId).associateBy { it.id }
         val winnerId = input.winnerGamePlayerId
+        require(winnerId == null || before[winnerId]?.totalScore?.let { it <= game.thresholdScore } == true) {
+            "Выберите участника текущего раунда"
+        }
 
         val manual = input.manualDelta
         val isManual = manual != null
 
-        for (gp in gamePlayers) {
+        for (gp in before.values) {
+            val previous = gp.totalScore
+            if (previous > game.thresholdScore) continue
             val isWinner = gp.id == winnerId
-            val hand: Map<String, Int> = input.hands[gp.id].orEmpty()
+            val hand: Map<String, Int> = if (isWinner) emptyMap() else input.hands[gp.id].orEmpty()
             val rawJson = when {
                 isManual -> encodeManual(isWinner, manual!![gp.id], input.winnerDelta)
                 else -> encodeHand(hand)
@@ -141,7 +167,7 @@ class GamesRepository(
                         settings = settings,
                         cardDefs = cardDefs,
                         hand = RoundHand(cards = emptyList()),
-                        totalScoreBeforeRound = gamePlayerDao.totalScore(input.gameId, gp.id),
+                        totalScoreBeforeRound = previous,
                     )
                     engine.computeManualWith(parsedRules, ctx, manualDelta)
                 }
@@ -154,7 +180,7 @@ class GamesRepository(
                         settings = settings,
                         cardDefs = cardDefs,
                         hand = RoundHand(cards = cards),
-                        totalScoreBeforeRound = gamePlayerDao.totalScore(input.gameId, gp.id),
+                        totalScoreBeforeRound = previous,
                     )
                     engine.computeWith(parsedRules, ctx)
                 }
@@ -163,16 +189,7 @@ class GamesRepository(
         }
 
         // Пересчёт итогов и проверка победителя.
-        val scores = gamePlayers.map { gp ->
-            GamePlayerWithScore(
-                id = gp.id,
-                playerId = gp.playerId,
-                displayName = gp.displayName,
-                seatOrder = gp.seatOrder,
-                totalScore = gamePlayerDao.totalScore(input.gameId, gp.id),
-            )
-        }
-
+        val scores = gamePlayerDao.scores(input.gameId)
         val winnerPlayerId = finishIfNeeded(input.gameId, scores, settings.thresholdScore)
 
         RoundResult(

@@ -101,7 +101,7 @@ interface GameDao {
     @Update
     suspend fun update(game: GameEntity)
 
-    @Query("UPDATE games SET status = :status WHERE id = :id")
+    @Query("UPDATE games SET status = :status WHERE id = :id AND status != 'FINISHED' AND status != :status")
     suspend fun setStatus(id: Long, status: String)
 
     @Query("UPDATE games SET status = :status, finished_at = :finishedAt, winner_player_id = :winnerId WHERE id = :id")
