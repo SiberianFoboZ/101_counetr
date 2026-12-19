@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.counter.game.AppContainer
 import com.counter.game.data.entity.CardDefinitionEntity
 import com.counter.game.data.entity.RuleEntity
+import com.counter.game.data.entity.SettingsEntity
 import com.counter.game.engine.RuleSerializer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,6 +16,7 @@ import kotlinx.coroutines.launch
 data class RuleEditState(
     val form: RuleFormState = RuleFormState(),
     val cards: List<CardDefinitionEntity> = emptyList(),
+    val settings: SettingsEntity = SettingsEntity(),
     val saved: Boolean = false,
     val confirmDelete: Boolean = false,
 )
@@ -36,7 +38,8 @@ class RuleEditViewModel(
                 val rule = container.rulesRepository.getById(ruleId)
                 if (rule == null) RuleFormState() else hydrate(rule)
             }
-            _state.value = _state.value.copy(form = initial, cards = cards)
+            val settings = container.settingsRepository.get()
+            _state.value = _state.value.copy(form = initial, cards = cards, settings = settings)
         }
     }
 
@@ -93,6 +96,13 @@ class RuleEditViewModel(
                 form = _state.value.form.form.copy(condition = cond.copy(left = left)),
             ),
         )
+    }
+
+    fun setUseThreshold(enabled: Boolean) {
+        val state = _state.value
+        val condition = state.form.form.condition ?: return
+        val form = state.form.form.copy(condition = condition.copy(useThreshold = enabled))
+        _state.value = state.copy(form = state.form.copy(form = form))
     }
 
     fun setConditionRight(value: Int) {

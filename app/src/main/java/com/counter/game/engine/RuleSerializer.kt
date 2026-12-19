@@ -89,6 +89,7 @@ object RuleSerializer {
         val op: OpForm = OpForm.EQ,
         val left: OperandForm = OperandForm.CARD_COUNT,
         val rightValue: Int = 0,
+        val useThreshold: Boolean = false,
     )
 
     sealed interface ActionForm {
@@ -128,10 +129,14 @@ object RuleSerializer {
     private fun conditionToJson(form: ConditionForm): JsonObject = buildJsonObject {
         put("op", form.op.stored)
         put("left", form.left.stored)
-        put("right", buildJsonObject {
-            put("type", "const")
-            put("value", form.rightValue)
-        })
+        if (form.useThreshold) {
+            put("right", "threshold_score")
+        } else {
+            put("right", buildJsonObject {
+                put("type", "const")
+                put("value", form.rightValue)
+            })
+        }
     }
 
     private fun actionToJson(form: ActionForm): JsonObject = when (form) {
@@ -188,6 +193,7 @@ object RuleSerializer {
             op = OpForm.fromStored(opStored),
             left = OperandForm.fromStored(leftKey),
             rightValue = rightValue,
+            useThreshold = c.right == RuleDefinition.Operand.ThresholdScore,
         )
     }
 

@@ -34,7 +34,7 @@ import com.counter.game.data.entity.SettingsEntity
         RoundEntryEntity::class,
         RoundCardEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -130,6 +130,19 @@ abstract class AppDatabase : RoomDatabase() {
                 } finally {
                     db.endTransaction()
                 }
+            }
+        }
+
+        // Сохраняем пользовательские правила, приоритет и состояние переключателя.
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val old = rule3to4Rows().single { it.appliesToCard == "_final" }
+                val reset = DatabaseSeeder.RulesSeed.rows.single { it.appliesToCard == "_final" }
+                db.execSQL(
+                    """UPDATE rules SET name = ?, definition_json = ?
+                       WHERE name = ? AND applies_to_card = ? AND definition_json = ?""",
+                    arrayOf(reset.name, reset.definitionJson, old.name, old.appliesToCard, old.definitionJson),
+                )
             }
         }
 

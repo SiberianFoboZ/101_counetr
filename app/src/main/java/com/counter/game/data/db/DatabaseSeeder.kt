@@ -86,7 +86,6 @@ object DatabaseSeeder {
         private const val SETTING_QUEEN = """{"type":"setting","key":"queen_value"}"""
         private const val CONST_40 = """{"type":"const","value":40}"""
         private const val CONST_50 = """{"type":"const","value":50}"""
-        private const val CONST_NEG_101 = """{"type":"const","value":-101}"""
 
         val rows: List<Row> = listOf(
             Row(
@@ -182,7 +181,7 @@ object DatabaseSeeder {
                 definitionJson = baseRuleJson(),
             ),
             Row(
-                name = "Обнуление при 101",
+                name = "Обнуление при точном попадании в лимит",
                 appliesToCard = "_final",
                 priority = 1000,
                 enabled = true,
@@ -193,9 +192,9 @@ object DatabaseSeeder {
                   "match": {
                     "nominal": {"op":"any"},
                     "suit": "any",
-                    "condition": {"op":"==","left":"total_score","right":{"type":"const","value":101}}
+                    "condition": {"op":"==","left":"total_score","right":"threshold_score"}
                   },
-                  "then": $CONST_NEG_101,
+                  "then": {"type":"subtract_total"},
                   "else": $BASE_VALUE
                 }
                 """.trimIndent(),

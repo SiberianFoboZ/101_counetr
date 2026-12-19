@@ -403,7 +403,7 @@ private fun FinalAdjustmentActionSection(
             )
         }
         Text(
-            "Для сброса ровно на 101 выберите условие «Итоговый счёт игрока = 101».",
+            "Для сброса при точном попадании выберите условие «Итоговый счёт игрока = лимит партии».",
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
             fontSize = 12.sp,
         )
@@ -475,11 +475,17 @@ private fun ConditionSection(state: RuleEditState, vm: RuleEditViewModel) {
                 onSelected = { vm.setConditionOp(it) },
                 description = "",
             )
-            IntRow("Значение", cond.rightValue, vm::setConditionRight)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = cond.useThreshold, onCheckedChange = vm::setUseThreshold)
+                Text("Использовать лимит партии")
+            }
+            if (!cond.useThreshold) {
+                IntRow("Значение", cond.rightValue, vm::setConditionRight)
+            }
             // Сводка условия человеческим языком.
             Text(
                 text = "Условие: «${RuleLabels.operands[cond.left]?.label ?: cond.left.name}» " +
-                    "${RuleLabels.ops[cond.op]?.label ?: cond.op.name} ${cond.rightValue}",
+                    "${RuleLabels.ops[cond.op]?.label ?: cond.op.name} ${cond.rightLabel()}",
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                 fontSize = 13.sp,
                 modifier = Modifier
@@ -656,7 +662,7 @@ private fun ConditionNullWarning(form: RuleSerializer.Form) {
 private fun PreviewCard(state: RuleEditState) {
     val json = state.form.form.let { RuleSerializer.encode(it) }
     val cardDefs = state.cards.associateBy { it.code }
-    val settings = com.counter.game.data.entity.SettingsEntity()
+    val settings = state.settings
     val engine = remember(json, state.cards) { RuleEngine() }
 
     // Для FINAL_ADJUSTMENT: показываем примеры на разных totalScore до раунда.
@@ -669,7 +675,9 @@ private fun PreviewCard(state: RuleEditState) {
             enabled = true,
             definitionJson = json,
         )
-        val totals = listOf(50, 80, 100, 101, 110, 150)
+        val condition = state.form.form.condition
+        val target = condition?.takeUnless { it.useThreshold }?.rightValue ?: settings.thresholdScore
+        val totals = listOf(target - 1, target, target + 1)
         val results = totals.map { totalBefore ->
             val ctx = RuleContext(
                 settings = settings,
@@ -783,5 +791,5 @@ private fun describeCondition(c: RuleSerializer.ConditionForm?): String {
     if (c == null) return "без условия"
     val op = RuleLabels.ops[c.op]?.label ?: c.op.name
     val left = RuleLabels.operands[c.left]?.label ?: c.left.name
-    return "$left $op ${c.rightValue}"
+    return "$left $op ${c.rightLabel()}"
 }

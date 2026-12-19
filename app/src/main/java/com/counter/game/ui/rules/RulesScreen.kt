@@ -110,7 +110,7 @@ private fun ruleSummary(rule: RuleEntity, cardLabel: String): String {
         parts += form.suit.label()
     }
     form.condition?.let { c ->
-        parts += "${c.left.short()} ${c.op.symbol()} ${c.rightValue}"
+        parts += "${c.left.short()} ${c.op.symbol()} ${c.rightLabel()}"
     }
     val then = describeAction(form.then)
     val els = describeAction(form.elseAction)

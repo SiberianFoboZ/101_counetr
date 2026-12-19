@@ -8,6 +8,27 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RuleEngineTest {
+    @Test
+    fun defaultResetFollowsGameLimitInBothInputModes() {
+        val rules = com.counter.game.data.db.DatabaseSeeder.RulesSeed.rows.map {
+            rule(it.name, it.appliesToCard, it.priority, it.definitionJson)
+        }
+        val engine = RuleEngine()
+        val prepared = engine.prepare(rules)
+        val reset = rules.single { it.appliesToCard == "_final" }
+        val form = requireNotNull(RuleSerializer.decode(reset.definitionJson))
+        val edited = reset.copy(definitionJson = RuleSerializer.encode(form))
+        for (limit in listOf(51, 101, 201)) {
+            for (total in listOf(limit - 1, limit, limit + 1, 101)) {
+                val ctx = RuleContext(settings.copy(thresholdScore = limit), cardDefs, handOf("6" to 1), total - 6)
+                val expected = if (total == limit) 6 - limit else 6
+                assertEquals(expected, engine.computeWith(prepared, ctx))
+                assertEquals(expected, engine.computeManualWith(prepared, ctx, 6))
+                assertEquals(expected, engine.computeManual(listOf(edited), ctx, 6))
+            }
+        }
+    }
+
 
     @Test
     fun accumulatedDeltaWorksInBothPhases() {

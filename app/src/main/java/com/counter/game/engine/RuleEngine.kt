@@ -107,7 +107,7 @@ class RuleEngine {
             rawDelta += value
         }
 
-        // Фаза 2: final-adjustment правила (например «обнулить при total ≥ 101»).
+        // Фаза 2: итоговые корректировки, включая сброс при точном попадании в лимит.
         return rawDelta + computeFinalAdjustments(parsedRules, ctx, rawDelta)
     }
 
@@ -188,6 +188,7 @@ class RuleEngine {
         totalOverride: Int? = null,
     ): Int = when (op) {
         is RuleDefinition.Operand.Const -> op.value
+        RuleDefinition.Operand.ThresholdScore -> ctx.settings.thresholdScore
         RuleDefinition.Operand.CardCount -> {
             val code = appliesTo ?: return 0
             ctx.hand.cards.filter { it.cardCode == code }.sumOf { it.count }

@@ -6,6 +6,9 @@ import com.counter.game.engine.RuleSerializer
  * Человекочитаемые названия и пояснения для настроек правила.
  * Используется в редакторе, чтобы пользователь понимал, что выбирает.
  */
+internal fun RuleSerializer.ConditionForm.rightLabel(): String =
+    if (useThreshold) "лимит партии" else rightValue.toString()
+
 object RuleLabels {
 
     data class Choice(val label: String, val description: String)

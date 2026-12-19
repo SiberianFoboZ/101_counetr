@@ -31,7 +31,7 @@ data class RoundInputState(
     val players: List<GamePlayerWithScore> = emptyList(),
     val cardDefs: Map<String, CardDefinitionEntity> = emptyMap(),
     val settings: SettingsEntity = SettingsEntity(),
-    val threshold: Int = 101,
+    val threshold: Int = settings.thresholdScore,
     val inputMode: InputMode = InputMode.CARDS,
     val winnerGamePlayerId: Long? = null,
     val winnerDelta: Int = 0,
@@ -64,13 +64,14 @@ class RoundInputViewModel(private val container: AppContainer) : ViewModel() {
                 container.settingsRepository.observe(),
                 container.rulesRepository.observeAll(),
             ) { players, game, settings, definitions ->
-                val threshold = game?.thresholdScore ?: 101
+                val defaults = settings ?: SettingsEntity()
+                val threshold = game?.thresholdScore ?: defaults.thresholdScore
                 val parsed = runCatching { engine.prepare(definitions) }
                 rules = parsed.getOrDefault(emptyList())
                 draft.value.copy(
                     players = players.filter { it.totalScore <= threshold },
                     cardDefs = cards,
-                    settings = (settings ?: SettingsEntity()).copy(thresholdScore = threshold),
+                    settings = defaults.copy(thresholdScore = threshold),
                     threshold = threshold,
                     ruleError = parsed.exceptionOrNull()?.message,
                 )

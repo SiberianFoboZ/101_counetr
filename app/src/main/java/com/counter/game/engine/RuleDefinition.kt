@@ -86,6 +86,7 @@ object RuleDefinition {
          * per-card правилам. Используется только в FINAL_ADJUSTMENT правилах.
          */
         data object TotalScore : Operand
+        data object ThresholdScore : Operand
     }
 
     enum class Op { EQ, NE, LT, LE, GT, GE }
@@ -157,6 +158,7 @@ object RuleDefinition {
                 "round_delta_so_far" -> Operand.RoundDeltaSoFar
                 "distinct_card_codes" -> Operand.DistinctCardCodes
                 "total_score" -> Operand.TotalScore
+                "threshold_score" -> Operand.ThresholdScore
                 else -> throw IllegalArgumentException("Unknown operand: $content")
             }
         } else Operand.Const(int())
