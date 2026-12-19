@@ -35,8 +35,10 @@ data class RoundInputState(
     val inputMode: InputMode = InputMode.CARDS,
     val winnerGamePlayerId: Long? = null,
     val winnerDelta: Int = 0,
+    // Отсутствие ключа означает пропуск, пустая рука — явно подтверждённый ноль.
     val handCounts: Map<Long, Map<String, Int>> = emptyMap(),
     val manualDelta: Map<Long, Int> = emptyMap(),
+    val edits: List<RoundEdit> = emptyList(),
     val deltas: Map<Long, Int> = emptyMap(),
     val ruleError: String? = null,
     val isSaving: Boolean = false,
@@ -111,6 +113,7 @@ class RoundInputViewModel(private val container: AppContainer) : ViewModel() {
         if (s.step != RoundStep.WINNER || (id != null && id == s.winnerGamePlayerId)) return
         update(s.copy(
             winnerGamePlayerId = id,
+            edits = emptyList(),
             noWinner = id == null,
             winnerDelta = 0,
             handCounts = if (id == null) s.handCounts else s.handCounts - id,
@@ -134,23 +137,33 @@ class RoundInputViewModel(private val container: AppContainer) : ViewModel() {
             draft.value = s.copy(limitMessage = "Сначала уберите лишние карты у игроков")
             return
         }
-        update(s.copy(winnerDelta = value))
+        if (value != s.winnerDelta) {
+            // После смены бонуса ранее доступная карта может быть заблокирована.
+            update(s.copy(winnerDelta = value, edits = s.edits.filter { it.mode != InputMode.CARDS }))
+        }
     }
 
-    fun changeCard(id: Long, code: String, step: Int) {
+    fun changeCard(id: Long, code: String, step: Int): Boolean {
         val s = draft.value
-        if (id == s.winnerGamePlayerId) return
-        if (step > 0 && canAddCard(s.handCounts, id, code, s.winnerDelta) !is AddCardResult.Ok) return
-        val hand = s.handCounts[id].orEmpty()
-        val count = (hand[code] ?: 0) + step
-        val changed = if (count <= 0) hand - code else hand + (code to count)
-        val hands = if (changed.isEmpty()) s.handCounts - id else s.handCounts + (id to changed)
-        update(s.copy(handCounts = hands))
+        val changed = s.editCard(id, code, step)
+        if (changed === s) return false
+        update(changed)
+        return true
+    }
+
+    fun confirmEmpty(id: Long) {
+        update(draft.value.confirmEmptyHand(id))
     }
 
     fun setManualDelta(id: Long, value: Int) {
+        update(draft.value.editPoints(id, value))
+    }
+
+    fun undo(): Long? {
         val s = draft.value
-        update(s.copy(manualDelta = s.manualDelta + (id to value)))
+        val last = s.lastEdit ?: return null
+        update(s.undoEdit())
+        return last.playerId
     }
 
     fun consumeLimitMessage() {
@@ -197,5 +210,5 @@ val RoundInputState.hasDraft: Boolean
 
 val RoundInputState.canSave: Boolean
     get() = step == RoundStep.SCORES && hasResultChoice && !isSaving && ruleError == null &&
-        (winnerGamePlayerId != null || if (inputMode == InputMode.CARDS) handCounts.isNotEmpty()
+        (winnerGamePlayerId != null || if (inputMode == InputMode.CARDS) handCounts.values.any { it.isNotEmpty() }
         else manualDelta.values.any { it != 0 })

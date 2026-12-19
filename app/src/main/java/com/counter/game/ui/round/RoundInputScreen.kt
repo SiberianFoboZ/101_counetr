@@ -1,10 +1,9 @@
 package com.counter.game.ui.round
 
+import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.semantics.Role
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,11 +24,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
@@ -40,7 +42,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -56,14 +60,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -72,6 +78,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.counter.game.AppContainer
 import com.counter.game.data.dao.GamePlayerWithScore
 import com.counter.game.ui.viewModelFactory
+import kotlinx.coroutines.launch
 
 private const val KEY_SAVED_ROUND = "saved_round_number"
 
@@ -144,6 +151,11 @@ fun RoundInputScreen(
 
     val players = state.players.filter { it.id != state.winnerGamePlayerId }
     val active = players.find { it.id == activeId } ?: players.firstOrNull()
+    val cards = state.inputMode == InputMode.CARDS
+    val nextId = if (cards && active != null) state.nextUnfilled(active.id) else null
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
 
     Scaffold(
         topBar = {
@@ -151,15 +163,29 @@ fun RoundInputScreen(
                 title = {
                     Column {
                         Text(
-                            if (first) "Шаг 1 из 2" else "Шаг 2 из 2",
+                            if (first) "Шаг 1 из 2" else "Шаг 2 из 2 · Заполнено ${players.count { state.isComplete(it.id) }} из ${players.size}",
                             style = MaterialTheme.typography.labelMedium,
                         )
-                        Text(if (first) "Победитель раунда" else "Очки проигравших")
+                        Text(if (first) "Победитель раунда" else "Очки игроков")
                     }
                 },
                 navigationIcon = {
                     IconButton(onClick = back, enabled = !state.isSaving) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
+                    }
+                },
+                actions = {
+                    if (!first) {
+                        IconButton(
+                            enabled = state.lastEdit != null && !state.isSaving,
+                            onClick = {
+                                val id = vm.undo() ?: return@IconButton
+                                if (cards) activeId = id else {
+                                    val index = players.indexOfFirst { it.id == id }
+                                    if (index >= 0) scope.launch { listState.animateScrollToItem(2 + index) }
+                                }
+                            },
+                        ) { Icon(Icons.AutoMirrored.Filled.Undo, "Отменить последнее действие") }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -186,13 +212,26 @@ fun RoundInputScreen(
                             ) { Text("Назад") }
                         }
                         Button(
-                            onClick = { if (first) vm.next() else vm.save() },
-                            enabled = if (first) state.canContinue else state.canSave,
+                            onClick = {
+                                when {
+                                    first -> vm.next()
+                                    nextId != null && active != null -> {
+                                        if (!state.isComplete(active.id)) vm.confirmEmpty(active.id)
+                                        activeId = nextId
+                                    }
+                                    cards && active != null && !state.isComplete(active.id) -> vm.confirmEmpty(active.id)
+                                    else -> vm.save()
+                                }
+                            },
+                            enabled = if (first) state.canContinue else !state.isSaving && (nextId != null || state.canSave),
                             modifier = Modifier.weight(1f).sizeIn(minHeight = 52.dp),
                         ) {
                             Text(when {
                                 first -> "Далее"
                                 state.isSaving -> "Сохранение…"
+                                nextId != null && active != null && !state.isComplete(active.id) -> "Нет карт · далее"
+                                nextId != null -> "Следующий игрок"
+                                cards && active != null && !state.isComplete(active.id) -> "Нет карт · готово"
                                 else -> "Сохранить раунд"
                             })
                         }
@@ -213,6 +252,7 @@ fun RoundInputScreen(
             }
         } else {
             LazyColumn(
+                state = listState,
                 modifier = content,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -238,7 +278,9 @@ fun RoundInputScreen(
                 if (state.inputMode == InputMode.CARDS && active != null) {
                     item {
                         HandEditor(state, players, active, { activeId = it }) { code, step ->
-                            vm.changeCard(active.id, code, step)
+                            if (vm.changeCard(active.id, code, step) && step > 0) {
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            }
                         }
                     }
                 } else if (state.inputMode == InputMode.MANUAL) {
@@ -248,6 +290,7 @@ fun RoundInputScreen(
                             Box(Modifier.padding(horizontal = 12.dp)) {
                                 ManualDeltaRow(
                                     player = p,
+                                    complete = state.isComplete(p.id),
                                     value = value,
                                     delta = state.deltas[p.id] ?: 0,
                                     onChange = { vm.setManualDelta(p.id, it) },
@@ -271,15 +314,7 @@ private val ranks = listOf(
     listOf("Q_hearts", "Q_spades", "K_hearts", "K_spades"),
 )
 
-private fun rank(code: String) = when (code) {
-    "Q_hearts" -> "Д"
-    "Q_spades" -> "Д♠︎"
-    "K_hearts" -> "К"
-    "K_spades" -> "К♠︎"
-    "J" -> "В"
-    "A" -> "Т"
-    else -> code
-}
+private fun rank(code: String) = code.substringBefore('_') + if (code.endsWith("_spades")) "♠︎" else ""
 
 @Composable
 private fun HandEditor(
@@ -295,8 +330,17 @@ private fun HandEditor(
     val total = active.totalScore + delta
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (players.size > 1) {
+            val tabs = rememberLazyListState()
+            LaunchedEffect(active.id, players) {
+                val index = players.indexOf(active)
+                val layout = tabs.layoutInfo
+                val tab = layout.visibleItemsInfo.find { it.index == index }
+                if (tab == null || tab.offset < 0 || tab.offset + tab.size > layout.viewportEndOffset) {
+                    tabs.animateScrollToItem(index)
+                }
+            }
             LazyRow(
-                state = rememberLazyListState(initialFirstVisibleItemIndex = players.indexOf(active)),
+                state = tabs,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(players, key = { it.id }) { p ->
@@ -307,6 +351,10 @@ private fun HandEditor(
                             selectedLabelColor = colors.onPrimary,
                         ),
                         onClick = { select(p.id) },
+                        leadingIcon = if (state.isComplete(p.id)) {
+                            { Icon(Icons.Default.Check, "Заполнено", Modifier.size(16.dp),
+                                tint = if (active.id == p.id) colors.onPrimary else colors.onSurface) }
+                        } else null,
                         label = { Text("${p.displayName} · ${state.handCounts[p.id].orEmpty().values.sum()}") },
                     )
                 }
@@ -314,11 +362,14 @@ private fun HandEditor(
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(active.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            Text(
-                "${active.totalScore} ${if (delta >= 0) "+$delta" else delta} → $total",
-                style = MaterialTheme.typography.titleMedium,
-                color = if (total > state.threshold) colors.error else colors.onBackground,
-            )
+            key(active.id) {
+                val animated by animateIntAsState(total, tween(200), label = "Итог игрока")
+                Text(
+                    "${active.totalScore} ${if (delta >= 0) "+$delta" else delta} → $animated",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (total > state.threshold) colors.error else colors.onBackground,
+                )
+            }
         }
         if (total > state.threshold) Text("Превышен лимит ${state.threshold}", color = colors.error)
         Text("Нажмите на карту, чтобы добавить", style = MaterialTheme.typography.bodyMedium)
@@ -327,42 +378,14 @@ private fun HandEditor(
                 row.forEach { code ->
                     val count = hand[code] ?: 0
                     val available = canAddCard(state.handCounts, active.id, code, state.winnerDelta) is AddCardResult.Ok
-                    val label = rank(code)
-                    val face = code.endsWith("_hearts")
-                    val name = if (face) "$label без пик" else state.cardDefs[code]?.label ?: label
-                    val shape = RoundedCornerShape(12.dp)
-                    val selected = count > 0
-                    Surface(
+                    DeckCard(
+                        code = code,
+                        name = state.cardDefs[code]?.label ?: rank(code),
+                        count = count,
+                        available = available && !state.isSaving,
+                        modifier = Modifier.weight(1f),
                         onClick = { change(code, 1) },
-                        enabled = available,
-                        shape = shape,
-                        color = when {
-                            selected -> colors.primary
-                            available -> colors.surface
-                            else -> colors.surfaceVariant
-                        },
-                        contentColor = if (selected) colors.onPrimary else colors.onSurface,
-                        modifier = Modifier.weight(1f).sizeIn(minHeight = 64.dp)
-                            .border(1.dp, if (selected) colors.primary else colors.outline, shape)
-                            .semantics { contentDescription = "Добавить $name, выбрано $count" },
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(vertical = 4.dp),
-                        ) {
-                            Text(label, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                when {
-                                    !available -> if (selected) "×$count · макс" else "Нет"
-                                    selected -> "×$count"
-                                    face -> "♥︎ ♦︎ ♣︎"
-                                    else -> "+"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                    }
+                    )
                 }
             }
         }
@@ -531,6 +554,7 @@ private fun InputModeSwitcher(
 @Composable
 private fun ManualDeltaRow(
     player: GamePlayerWithScore,
+    complete: Boolean,
     value: Int,
     delta: Int,
     onChange: (Int) -> Unit,
@@ -558,6 +582,7 @@ private fun ManualDeltaRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
+            if (complete) Icon(Icons.Default.Check, "Заполнено", Modifier.padding(end = 6.dp).size(18.dp))
             Text(
                 player.displayName,
                 color = MaterialTheme.colorScheme.onBackground,
@@ -619,10 +644,17 @@ private fun ManualDeltaRow(
             }
         }
         Spacer(Modifier.size(4.dp))
-        Text(
-            "После раунда: ${player.totalScore + delta}",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 13.sp,
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val total by animateIntAsState(player.totalScore + delta, tween(200), label = "Итог игрока")
+            Text(
+                "После раунда: $total",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                modifier = Modifier.weight(1f),
+            )
+            if (!complete) {
+                TextButton(onClick = { draft = "0"; onChange(0) }) { Text("Оставить 0") }
+            }
+        }
     }
 }
