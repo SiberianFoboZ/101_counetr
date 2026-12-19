@@ -20,9 +20,9 @@ import kotlinx.coroutines.flow.stateIn
 data class RoundSummary(
     val roundId: Long,
     val roundNumber: Int,
-    val winnerName: String?, // null, если ни у кого не 0
+    val winnerName: String?,
     val entries: List<RoundEntry>,
-    val totalDelta: Int, // сумма дельт раунда (= 0 всегда, но пригодится)
+    val totalDelta: Int,
 )
 
 /**
@@ -32,7 +32,7 @@ data class RoundEntry(
     val gamePlayerId: Long,
     val playerName: String,
     val delta: Int,
-    val isWinner: Boolean, // delta == 0 && != единственный игрок
+    val isWinner: Boolean,
     val cards: Map<String, Int>,
 )
 
@@ -102,21 +102,15 @@ class HistoryViewModel(private val container: AppContainer) : ViewModel() {
                     gamePlayerId = meta.gamePlayerId,
                     playerName = playerName,
                     delta = meta.deltaScore,
-                    isWinner = false, // заполним ниже
+                    isWinner = meta.wonRound(),
                     cards = cardsByEntry[eid].orEmpty(),
                 )
-            }
-            // Победитель = тот, у кого delta == 0. Если таких нет, победителя нет.
-            val winners = entries.filter { it.delta == 0 }
-            val winnerName = winners.firstOrNull()?.playerName
-            val annotated = entries.map { e ->
-                e.copy(isWinner = winners.size == 1 && e.delta == 0)
             }
             RoundSummary(
                 roundId = rid,
                 roundNumber = roundIdToNumber[rid] ?: 0,
-                winnerName = winnerName,
-                entries = annotated,
+                winnerName = entries.singleOrNull { it.isWinner }?.playerName,
+                entries = entries,
                 totalDelta = entries.sumOf { it.delta },
             )
         }

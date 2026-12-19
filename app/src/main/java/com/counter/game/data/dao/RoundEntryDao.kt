@@ -6,6 +6,9 @@ import androidx.room.Query
 import com.counter.game.data.entity.RoundEntryEntity
 import com.counter.game.data.entity.RoundCardEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 data class RoundEntryWithCards(
     val entryId: Long,
@@ -29,7 +32,16 @@ data class RoundEntryCard(
     val deltaScore: Int,
     val cardCode: String?,
     val cardCount: Int?,
-)
+    val rawInputJson: String?,
+) {
+    // У старых записей нет отметки. Нулевой счёт сам по себе не означает победу.
+    fun wonRound(): Boolean {
+        val raw = rawInputJson ?: return false
+        return runCatching {
+            (Json.parseToJsonElement(raw) as? JsonObject)?.get("winner") == JsonPrimitive(true)
+        }.getOrDefault(false)
+    }
+}
 
 @Dao
 interface RoundEntryDao {
@@ -54,7 +66,7 @@ interface RoundEntryDao {
     @Query(
         """
         SELECT re.id AS entryId, re.round_id AS roundId, r.round_number AS roundNumber,
-               re.game_player_id AS gamePlayerId, re.delta_score AS deltaScore,
+               re.game_player_id AS gamePlayerId, re.delta_score AS deltaScore, re.raw_input_json AS rawInputJson,
                rc.card_code AS cardCode, rc.count AS cardCount
         FROM round_entries re
         INNER JOIN rounds r ON r.id = re.round_id

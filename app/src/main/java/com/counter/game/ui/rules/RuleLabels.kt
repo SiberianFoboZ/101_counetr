@@ -25,7 +25,7 @@ object RuleLabels {
         ),
         RuleSerializer.OperandForm.TOTAL_SCORE to Choice(
             label = "Итоговый счёт игрока",
-            description = "Сколько очков у игрока к этому моменту (до начисления текущего раунда + per-card правила).",
+            description = "При итоговой корректировке сюда входят и очки за текущий раунд.",
         ),
     )
 
@@ -39,16 +39,16 @@ object RuleLabels {
     )
 
     val settings: Map<String, Choice> = mapOf(
-        "queen_value" to Choice(label = "queen_value", description = "Номинал дамы (не пик) из настроек"),
-        "queen_spades_value" to Choice(label = "queen_spades_value", description = "Номинал дамы пик из настроек"),
-        "king_value" to Choice(label = "king_value", description = "Номинал короля из настроек"),
-        "threshold_score" to Choice(label = "threshold_score", description = "Лимит проигрыша из настроек"),
+        "queen_value" to Choice(label = "Дама без пик", description = "Номинал дамы (не пик) из настроек"),
+        "queen_spades_value" to Choice(label = "Дама пик", description = "Номинал дамы пик из настроек"),
+        "king_value" to Choice(label = "Король", description = "Номинал короля из настроек"),
+        "threshold_score" to Choice(label = "Лимит проигрыша", description = "Лимит проигрыша из настроек"),
     )
 
     val actions: Map<String, Choice> = mapOf(
         "subtract_total" to Choice(
             label = "Вычесть итог",
-            description = "delta = -итог_игрока (обнуляет счёт, если в условии total_score >= N).",
+            description = "Обнулить счёт, если выполнено условие.",
         ),
     )
 }

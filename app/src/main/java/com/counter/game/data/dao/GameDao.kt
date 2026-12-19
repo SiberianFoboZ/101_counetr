@@ -46,8 +46,19 @@ data class PlayerGameHistoryRow(
     val delta: Int?,
 )
 
+data class PausedGame(val id: Long, val playerCount: Int, val roundNumber: Int)
+
 @Dao
 interface GameDao {
+    @Query("""
+        SELECT g.id,
+               (SELECT COUNT(*) FROM game_players WHERE game_id = g.id) AS playerCount,
+               (SELECT COALESCE(MAX(round_number), 0) FROM rounds WHERE game_id = g.id) AS roundNumber
+        FROM games g WHERE g.status = 'PAUSED'
+        ORDER BY g.started_at DESC, g.id DESC LIMIT 1
+    """)
+    fun observeLatestPaused(): Flow<PausedGame?>
+
     @Query("SELECT * FROM games WHERE id = :id LIMIT 1")
     suspend fun byId(id: Long): GameEntity?
 

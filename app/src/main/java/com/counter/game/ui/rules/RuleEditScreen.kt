@@ -1,5 +1,6 @@
 package com.counter.game.ui.rules
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -17,27 +19,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import com.counter.game.ui.common.QuickClearTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -49,19 +39,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.counter.game.AppContainer
 import com.counter.game.data.entity.CardDefinitionEntity
 import com.counter.game.engine.RuleContext
-import com.counter.game.engine.RuleDefinition
 import com.counter.game.engine.RuleEngine
 import com.counter.game.engine.RuleSerializer
+import com.counter.game.ui.common.ActionBar
+import com.counter.game.ui.common.Panel
+import com.counter.game.ui.common.QuickClearTextField
+import com.counter.game.ui.common.ScoreChange
+import com.counter.game.ui.common.ScreenHeader
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -86,19 +79,10 @@ fun RuleEditScreen(
     }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(if (state.form.isExisting) "Редактировать правило" else "Новое правило") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.White,
-                    titleContentColor = Color.Black,
-                ),
-            )
+        modifier = Modifier.imePadding(),
+        topBar = { ScreenHeader(if (state.form.isExisting) "Изменить правило" else "Новое правило", onBack) },
+        bottomBar = {
+            ActionBar("Сохранить", enabled = state.form.canSave, cancel = onBack, onClick = vm::save)
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
@@ -125,21 +109,14 @@ fun RuleEditScreen(
                     // Top-level выбор типа правила.
                     val currentKind = state.form.form.kind
                     Column {
-                        Text("Тип правила", color = Color(0xFF666666), fontSize = 13.sp)
+                        Text("Тип правила", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f), fontSize = 13.sp)
                         Spacer(Modifier.size(4.dp))
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            val kinds = RuleSerializer.Kind.entries
-                            kinds.forEachIndexed { idx, k ->
-                                SegmentedButton(
-                                    selected = currentKind == k,
-                                    onClick = { vm.setKind(k) },
-                                    shape = SegmentedButtonDefaults.itemShape(idx, kinds.size),
-                                ) { Text(k.shortLabel(), fontSize = 13.sp) }
-                            }
+                        ChoiceGrid(RuleSerializer.Kind.entries, currentKind, 2, { it.shortLabel() }) {
+                            if (it != currentKind) vm.setKind(it)
                         }
                         Text(
                             currentKind.description(),
-                            color = Color(0xFF888888),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                             fontSize = 12.sp,
                             modifier = Modifier.padding(top = 6.dp),
                         )
@@ -155,7 +132,7 @@ fun RuleEditScreen(
                 }
 
                 if (state.form.form.kind == RuleSerializer.Kind.PER_CARD) {
-                    SectionCard(title = "Условие совпадения (match)") {
+                    SectionCard(title = "Выбор карт") {
                         NominalSection(state, vm)
                         SuitSection(state, vm)
                     }
@@ -168,12 +145,12 @@ fun RuleEditScreen(
                 SectionCard(title = "Действия") {
                     if (state.form.form.kind == RuleSerializer.Kind.PER_CARD) {
                         ActionSection(
-                            label = "Позитивное действие (then)",
+                            label = "Если условие выполнено",
                             current = state.form.form.then,
                             onChange = vm::setThenAction,
                         )
                         ActionSection(
-                            label = "Негативное действие (else)",
+                            label = "Иначе",
                             current = state.form.form.elseAction,
                             onChange = vm::setElseAction,
                         )
@@ -187,30 +164,14 @@ fun RuleEditScreen(
                     }
                 }
 
-                // Превью: запускаем движок на примере руки.
+                // Предпросмотр: запускаем движок на примере руки.
                 PreviewCard(state = state)
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(
-                        onClick = vm::save,
-                        enabled = state.form.canSave,
-                        modifier = Modifier.weight(1f).sizeIn(minHeight = 56.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = Color.White),
-                    ) { Text("Сохранить", fontSize = 16.sp) }
-                    Button(
-                        onClick = onBack,
-                        modifier = Modifier.weight(1f).sizeIn(minHeight = 56.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
-                    ) { Text("Отмена", fontSize = 16.sp) }
-                }
                 if (state.form.isExisting) {
-                    Button(
+                    androidx.compose.material3.OutlinedButton(
                         onClick = vm::requestDelete,
                         modifier = Modifier.fillMaxWidth().sizeIn(minHeight = 48.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface),
                     ) { Text("Удалить") }
                 }
                 Spacer(Modifier.size(16.dp))
@@ -235,21 +196,51 @@ fun RuleEditScreen(
 
 @Composable
 private fun SectionCard(title: String, content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, Color(0xFFCCCCCC), RoundedCornerShape(8.dp))
-            .background(Color(0xFFFAFAFA), RoundedCornerShape(8.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            title,
-            color = Color.Black,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        content()
+    Panel {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun <T> ChoiceGrid(
+    values: List<T>,
+    selected: T,
+    columns: Int,
+    label: (T) -> String,
+    enabled: (T) -> Boolean = { true },
+    onSelect: (T) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        values.chunked(columns).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { value ->
+                    val active = value == selected
+                    val available = enabled(value)
+                    Surface(
+                        onClick = { onSelect(value) },
+                        enabled = available,
+                        modifier = Modifier.weight(1f).sizeIn(minHeight = 52.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, if (active) colors.primary else colors.outline),
+                        color = if (active) colors.primary else colors.surface,
+                        contentColor = when {
+                            active -> colors.onPrimary
+                            !available -> colors.onSurface.copy(alpha = 0.4f)
+                            else -> colors.onSurface
+                        },
+                    ) {
+                        Box(Modifier.padding(4.dp), contentAlignment = Alignment.Center) {
+                            Text(label(value), fontSize = 14.sp, textAlign = TextAlign.Center)
+                        }
+                    }
+                }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
     }
 }
 
@@ -262,25 +253,26 @@ private fun CardPickerField(
     var expanded by remember { mutableStateOf(false) }
     val selectedLabel = cards.firstOrNull { it.code == selectedCode }?.label ?: "Не выбрано"
     Column {
-        Text("Применяется к карте", color = Color(0xFF666666), fontSize = 13.sp)
+        Text("Применяется к карте", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f), fontSize = 13.sp)
         Spacer(Modifier.size(4.dp))
         Box {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.White, RoundedCornerShape(4.dp))
-                    .border(1.dp, Color(0xFFCCCCCC), RoundedCornerShape(4.dp))
+                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
                     .clickable { expanded = true }
+                    .sizeIn(minHeight = 54.dp)
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(selectedLabel, modifier = Modifier.weight(1f), color = Color.Black, fontSize = 16.sp)
-                Text("▾", color = Color.Black)
+                Text(selectedLabel, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
+                Text("▾", color = MaterialTheme.colorScheme.onSurface)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 cards.forEach { c ->
                     DropdownMenuItem(
-                        text = { Text("${c.label}  (${c.code})") },
+                        text = { Text(c.label) },
                         onClick = {
                             onSelected(c.code)
                             expanded = false
@@ -292,8 +284,8 @@ private fun CardPickerField(
         val baseValue = cards.firstOrNull { it.code == selectedCode }?.baseValue
         if (baseValue != null) {
             Text(
-                "base_value = $baseValue",
-                color = Color(0xFF666666),
+                "Базовые очки · $baseValue",
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
@@ -312,7 +304,7 @@ private enum class NominalKind(val label: String) {
 private fun NominalSection(state: RuleEditState, vm: RuleEditViewModel) {
     val current = state.form.form.nominal
     Column {
-        Text("Номинал карты (match.nominal)", color = Color(0xFF666666), fontSize = 13.sp)
+        Text("Номинал карты", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f), fontSize = 13.sp)
         Spacer(Modifier.size(4.dp))
         val kind = when (current) {
             RuleSerializer.NominalForm.AnyNominal -> NominalKind.Any
@@ -320,23 +312,13 @@ private fun NominalSection(state: RuleEditState, vm: RuleEditViewModel) {
             is RuleSerializer.NominalForm.Ne -> NominalKind.Ne
             is RuleSerializer.NominalForm.In -> NominalKind.In
         }
-        val kinds = NominalKind.entries
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            kinds.forEachIndexed { idx, k ->
-                SegmentedButton(
-                    selected = kind == k,
-                    onClick = {
-                        val newForm: RuleSerializer.NominalForm = when (k) {
-                            NominalKind.Any -> RuleSerializer.NominalForm.AnyNominal
-                            NominalKind.Eq -> RuleSerializer.NominalForm.Eq(0)
-                            NominalKind.Ne -> RuleSerializer.NominalForm.Ne(0)
-                            NominalKind.In -> RuleSerializer.NominalForm.In(listOf(0))
-                        }
-                        vm.setNominal(newForm)
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(idx, kinds.size),
-                ) { Text(k.label) }
-            }
+        ChoiceGrid(NominalKind.entries, kind, 2, { it.label }) { k ->
+            if (kind != k) vm.setNominal(when (k) {
+                NominalKind.Any -> RuleSerializer.NominalForm.AnyNominal
+                NominalKind.Eq -> RuleSerializer.NominalForm.Eq(0)
+                NominalKind.Ne -> RuleSerializer.NominalForm.Ne(0)
+                NominalKind.In -> RuleSerializer.NominalForm.In(listOf(0))
+            })
         }
         when (current) {
             RuleSerializer.NominalForm.AnyNominal -> Unit
@@ -367,7 +349,7 @@ private fun RuleSerializer.Kind.description(): String = when (this) {
     RuleSerializer.Kind.PER_CARD ->
         "Применяется к одной карте в руке игрока. Самая частая форма правила."
     RuleSerializer.Kind.FINAL_ADJUSTMENT ->
-        "Применяется ко всему итогу игрока ПОСЛЕ per-card правил. " +
+        "Применяется к счёту игрока после подсчёта карт. " +
             "Используется для обнуления, бонусов за порог и т.п."
 }
 
@@ -379,8 +361,8 @@ private fun FinalAdjustmentActionSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            "Для итоговой корректировки доступно одно действие — «Вычесть итог» (delta = -totalScore).",
-            color = Color(0xFF666666),
+            "Если условие выполнено, можно обнулить счёт игрока.",
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
             fontSize = 13.sp,
         )
         val active = then is RuleSerializer.ActionForm.SubtractTotal
@@ -388,12 +370,12 @@ private fun FinalAdjustmentActionSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
-                    if (active) Color.Black else Color.White,
+                    if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                     RoundedCornerShape(8.dp),
                 )
                 .border(
                     width = if (active) 2.dp else 1.dp,
-                    color = if (active) Color.Black else Color(0xFFCCCCCC),
+                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                     shape = RoundedCornerShape(8.dp),
                 )
                 .clickable {
@@ -410,19 +392,19 @@ private fun FinalAdjustmentActionSection(
         ) {
             Text(
                 "Вычесть итог",
-                color = if (active) Color.White else Color.Black,
+                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
             )
             Text(
                 if (active) "вкл" else "выкл",
-                color = if (active) Color.White else Color(0xFF666666),
+                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                 fontSize = 14.sp,
             )
         }
         Text(
-            "Подсказка: условие «total_score ≥ 101 → Вычесть итог» обнуляет счёт игрока при переходе через 101.",
-            color = Color(0xFF888888),
+            "Для сброса ровно на 101 выберите условие «Итоговый счёт игрока = 101».",
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
             fontSize = 12.sp,
         )
     }
@@ -431,7 +413,7 @@ private fun FinalAdjustmentActionSection(
 @Composable
 private fun SuitSection(state: RuleEditState, vm: RuleEditViewModel) {
     Column {
-        Text("Масть (match.suit)", color = Color(0xFF666666), fontSize = 13.sp)
+        Text("Масть", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f), fontSize = 13.sp)
         Spacer(Modifier.size(4.dp))
         val current = state.form.form.suit
         val card = state.cards.firstOrNull { it.code == state.form.appliesToCard }
@@ -444,37 +426,11 @@ private fun SuitSection(state: RuleEditState, vm: RuleEditViewModel) {
                 else -> null
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            RuleSerializer.SuitForm.entries.forEach { f ->
-                val isSelected = current == f
-                val locked = suitFromCode != null && f != suitFromCode && f != RuleSerializer.SuitForm.ANY
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .background(
-                            if (isSelected) Color.Black else Color.White,
-                            RoundedCornerShape(4.dp),
-                        )
-                        .border(
-                            width = if (isSelected) 2.dp else 1.dp,
-                            color = if (isSelected) Color.Black else Color(0xFFCCCCCC),
-                            shape = RoundedCornerShape(4.dp),
-                        )
-                        .clickable(enabled = !locked) { vm.setSuit(f) }
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        f.label(),
-                        color = if (isSelected) Color.White else if (locked) Color(0xFFBDBDBD) else Color.Black,
-                        fontSize = 13.sp,
-                    )
-                }
-            }
-        }
+        ChoiceGrid(
+            RuleSerializer.SuitForm.entries, current, 4, { it.label() },
+            enabled = { suitFromCode == null || it == suitFromCode || it == RuleSerializer.SuitForm.ANY },
+            onSelect = vm::setSuit,
+        )
     }
 }
 
@@ -498,12 +454,12 @@ private fun ConditionSection(state: RuleEditState, vm: RuleEditViewModel) {
                 checked = enabled,
                 onCheckedChange = { vm.setConditionEnabled(it) },
             )
-            Text("Добавить условие (match.condition)", color = Color.Black, fontSize = 14.sp)
+            Text("Добавить условие", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
         }
         val cond = state.form.form.condition
         if (cond != null) {
             DropdownRow(
-                label = "Левый операнд",
+                label = "Что проверяем",
                 value = RuleLabels.operands[cond.left]?.label ?: cond.left.name,
                 options = RuleSerializer.OperandForm.entries.map {
                     val l = RuleLabels.operands[it]!!
@@ -513,22 +469,22 @@ private fun ConditionSection(state: RuleEditState, vm: RuleEditViewModel) {
                 description = RuleLabels.operands[cond.left]?.description ?: "",
             )
             DropdownRow(
-                label = "Оператор",
+                label = "Сравнение",
                 value = RuleLabels.ops[cond.op]?.label ?: cond.op.name,
                 options = RuleSerializer.OpForm.entries.map { it to (RuleLabels.ops[it]?.label ?: it.name) },
                 onSelected = { vm.setConditionOp(it) },
                 description = "",
             )
-            IntRow("Правое значение", cond.rightValue, vm::setConditionRight)
+            IntRow("Значение", cond.rightValue, vm::setConditionRight)
             // Сводка условия человеческим языком.
             Text(
                 text = "Условие: «${RuleLabels.operands[cond.left]?.label ?: cond.left.name}» " +
                     "${RuleLabels.ops[cond.op]?.label ?: cond.op.name} ${cond.rightValue}",
-                color = Color(0xFF666666),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                 fontSize = 13.sp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFFEFEFEF), RoundedCornerShape(4.dp))
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f), RoundedCornerShape(12.dp))
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             )
         }
@@ -547,20 +503,21 @@ private fun <T> DropdownRow(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Column {
-        Text(label, color = Color(0xFF666666), fontSize = 13.sp)
+        Text(label, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f), fontSize = 13.sp)
         Spacer(Modifier.size(4.dp))
         Box {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.White, RoundedCornerShape(4.dp))
-                    .border(1.dp, Color(0xFFCCCCCC), RoundedCornerShape(4.dp))
+                    .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
                     .clickable { expanded = true }
+                    .sizeIn(minHeight = 54.dp)
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(value, modifier = Modifier.weight(1f), color = Color.Black)
-                Text("▾", color = Color.Black)
+                Text(value, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
+                Text("▾", color = MaterialTheme.colorScheme.onSurface)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 options.forEach { (item, text) ->
@@ -574,7 +531,7 @@ private fun <T> DropdownRow(
         if (description.isNotEmpty()) {
             Text(
                 description,
-                color = Color(0xFF888888),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
@@ -599,30 +556,24 @@ private fun ActionSection(
         )
     }
     Column {
-        Text(label, color = Color(0xFF666666), fontSize = 13.sp)
+        Text(label, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f), fontSize = 13.sp)
         Spacer(Modifier.size(4.dp))
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            ActionKind.entries.forEachIndexed { idx, k ->
-                SegmentedButton(
-                    selected = kind == k,
-                    onClick = {
-                        kind = k
-                        onChange(defaultFor(k))
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(idx, ActionKind.entries.size),
-                ) { Text(k.label, fontSize = 13.sp) }
+        ChoiceGrid(ActionKind.entries, kind, 3, { it.label }) { k ->
+            if (kind != k) {
+                kind = k
+                onChange(defaultFor(k))
             }
         }
         Spacer(Modifier.size(6.dp))
         when (val c = current) {
             is RuleSerializer.ActionForm.Const -> IntRow("значение", c.value) { onChange(c.copy(value = it)) }
             RuleSerializer.ActionForm.BaseValue -> Text(
-                "base_value × count этой карты",
-                color = Color(0xFF888888),
+                "Базовые очки × количество карт",
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                 fontSize = 13.sp,
             )
             is RuleSerializer.ActionForm.Setting -> DropdownRow(
-                label = "Ключ настройки",
+                label = "Параметр игры",
                 value = RuleLabels.settings[c.key]?.label ?: c.key,
                 options = listOf("queen_value", "queen_spades_value", "king_value", "threshold_score")
                     .map { it to (RuleLabels.settings[it]?.label ?: it) },
@@ -631,7 +582,7 @@ private fun ActionSection(
             )
             RuleSerializer.ActionForm.SubtractTotal -> Text(
                 "Для этого правила используется отдельный раздел «Действия».",
-                color = Color(0xFF888888),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                 fontSize = 13.sp,
             )
         }
@@ -639,9 +590,9 @@ private fun ActionSection(
 }
 
 private enum class ActionKind(val label: String) {
-    Const("Конст."),
-    BaseValue("Баз."),
-    Setting("Настр."),
+    Const("Число"),
+    BaseValue("База"),
+    Setting("Параметр"),
 }
 
 private fun defaultFor(kind: ActionKind): RuleSerializer.ActionForm = when (kind) {
@@ -671,10 +622,10 @@ private fun IntRow(label: String, value: Int, onChange: (Int) -> Unit) {
             singleLine = true,
             modifier = Modifier.weight(1f),
         )
-        Button(
+        androidx.compose.material3.OutlinedButton(
             onClick = { onChange(-value) },
             modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 48.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface),
         ) { Text("±") }
     }
 }
@@ -686,11 +637,11 @@ private fun ConditionNullWarning(form: RuleSerializer.Form) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xFFFFF8E1), RoundedCornerShape(4.dp))
+            .background(Color(0xFFFFF8E1), RoundedCornerShape(12.dp))
             .padding(12.dp),
     ) {
         Text(
-            "Условие не задано — будет использоваться только then. Ветка else никогда не сработает.",
+            "Без условия всегда применяется первое действие.",
             color = Color(0xFF665500),
             fontSize = 13.sp,
         )
@@ -698,7 +649,7 @@ private fun ConditionNullWarning(form: RuleSerializer.Form) {
 }
 
 /**
- * Превью: запускает движок на синтетическом примере руки, чтобы пользователь видел,
+ * Предпросмотр: запускает движок на синтетическом примере руки, чтобы пользователь видел,
  * что насчитает правило без необходимости заводить раунд.
  */
 @Composable
@@ -731,10 +682,10 @@ private fun PreviewCard(state: RuleEditState) {
             }.getOrDefault(0)
             totalBefore to delta
         }
-        SectionCard(title = "Превью итоговой корректировки") {
+        SectionCard(title = "Предпросмотр итоговой корректировки") {
             Text(
-                "Правило применяется к итогу игрока ПОСЛЕ per-card правил. Примеры для разного totalScore до раунда:",
-                color = Color(0xFF666666),
+                "Так изменится счёт после подсчёта очков за карты.",
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                 fontSize = 13.sp,
             )
             Spacer(Modifier.size(8.dp))
@@ -746,18 +697,13 @@ private fun PreviewCard(state: RuleEditState) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("итог до: $total", color = Color.Black, fontSize = 15.sp)
-                    Text(
-                        if (delta > 0) "+$delta" else delta.toString(),
-                        color = if (delta > 0) Color.Black else if (delta < 0) Color(0xFF666666) else Color(0xFF999999),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Text("Счёт до корректировки · $total", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+                    ScoreChange(delta)
                 }
             }
             Text(
                 "Условие: ${describeCondition(state.form.form.condition)}",
-                color = Color(0xFF888888),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 8.dp),
             )
@@ -767,10 +713,10 @@ private fun PreviewCard(state: RuleEditState) {
 
     // Для PER_CARD: прежнее превью на руке.
     val card = state.cards.firstOrNull { it.code == state.form.appliesToCard } ?: run {
-        SectionCard(title = "Превью") {
+        SectionCard(title = "Предпросмотр") {
             Text(
                 "Выберите карту, чтобы увидеть превью правила.",
-                color = Color(0xFF666666),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                 fontSize = 13.sp,
             )
         }
@@ -801,10 +747,10 @@ private fun PreviewCard(state: RuleEditState) {
         count to delta
     }
 
-    SectionCard(title = "Превью: рука только из ${card.label}") {
+    SectionCard(title = "Предпросмотр: рука только из ${card.label}") {
         Text(
-            "Правило применяется к одной карте «${card.label}». Сколько очков начислит при разном количестве на руках:",
-            color = Color(0xFF666666),
+            "Очки за разное количество карт на руках.",
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
             fontSize = 13.sp,
         )
         Spacer(Modifier.size(8.dp))
@@ -818,20 +764,15 @@ private fun PreviewCard(state: RuleEditState) {
             ) {
                 Text(
                     "$count × ${card.label}",
-                    color = Color.Black,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 15.sp,
                 )
-                Text(
-                    if (delta > 0) "+$delta" else delta.toString(),
-                    color = if (delta > 0) Color.Black else if (delta < 0) Color(0xFF666666) else Color(0xFF999999),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+                ScoreChange(delta)
             }
         }
         Text(
             "Условие: ${describeCondition(state.form.form.condition)}",
-            color = Color(0xFF888888),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
             fontSize = 12.sp,
             modifier = Modifier.padding(top = 8.dp),
         )
@@ -843,11 +784,4 @@ private fun describeCondition(c: RuleSerializer.ConditionForm?): String {
     val op = RuleLabels.ops[c.op]?.label ?: c.op.name
     val left = RuleLabels.operands[c.left]?.label ?: c.left.name
     return "$left $op ${c.rightValue}"
-}
-
-private fun describeActionShort(a: RuleSerializer.ActionForm): String = when (a) {
-    is RuleSerializer.ActionForm.Const -> a.value.toString()
-    RuleSerializer.ActionForm.BaseValue -> "base×count"
-    is RuleSerializer.ActionForm.Setting -> a.key
-    RuleSerializer.ActionForm.SubtractTotal -> "−total"
 }

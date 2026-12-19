@@ -3,7 +3,7 @@ package com.counter.game.ui.game
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.counter.game.AppContainer
-import com.counter.game.data.dao.GamePlayerWithScore
+import com.counter.game.data.dao.ScoreRow
 import com.counter.game.data.entity.GameEntity
 import com.counter.game.data.entity.GameStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 
 data class GameState(
     val game: GameEntity? = null,
-    val players: List<GamePlayerWithScore> = emptyList(),
+    val players: List<ScoreRow> = emptyList(),
     val winnerName: String? = null,
     val threshold: Int = 101,
     val isRestarting: Boolean = false,
@@ -48,7 +48,7 @@ class GameViewModel(private val container: AppContainer) : ViewModel() {
 
     private fun gameStateFlow(gameId: Long): Flow<GameState> = combine(
         container.database.gameDao().observe(gameId),
-        container.database.gamePlayerDao().observeWithScores(gameId),
+        container.database.gamePlayerDao().observeBoard(gameId),
         container.settingsRepository.observe(),
     ) { game, players, settings ->
         val winnerName = if (game?.status == GameStatus.FINISHED.name && game.winnerPlayerId != null) {

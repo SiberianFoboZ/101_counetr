@@ -146,6 +146,7 @@ class GamesRepository(
             val hand: Map<String, Int> = if (isWinner) emptyMap() else input.hands[gp.id].orEmpty()
             val rawJson = when {
                 isManual -> encodeManual(isWinner, manual!![gp.id], input.winnerDelta)
+                isWinner -> buildJsonObject { put("winner", true) }.toString()
                 else -> encodeHand(hand)
             }
             val entryId = roundEntryDao.insertEntry(
@@ -229,6 +230,7 @@ class GamesRepository(
         buildJsonObject {
             put("mode", "manual")
             if (isWinner) {
+                put("winner", true)
                 put("delta", winnerDelta)
             } else {
                 put("delta", manualDelta ?: 0)

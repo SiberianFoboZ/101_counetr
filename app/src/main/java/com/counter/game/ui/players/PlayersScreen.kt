@@ -1,40 +1,24 @@
 package com.counter.game.ui.players
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.counter.game.AppContainer
-import com.counter.game.ui.common.ConfirmDialog
-import com.counter.game.ui.common.LongPressTextRow
-import com.counter.game.ui.common.RenameDialog
+import com.counter.game.ui.common.*
 import com.counter.game.ui.viewModelFactory
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun PlayersScreen(
     container: AppContainer,
@@ -44,50 +28,36 @@ fun PlayersScreen(
     val state by vm.state.collectAsState()
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Игроки") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            )
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = vm::add,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Text(" Игрок")
-            }
-        },
-        containerColor = MaterialTheme.colorScheme.background,
-    ) { innerPadding ->
-        Surface(modifier = Modifier.fillMaxSize().padding(innerPadding), color = MaterialTheme.colorScheme.background) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                items(state.items, key = { it.id }) { player ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        LongPressTextRow(
-                            text = player.name,
-                            onLongPress = { vm.startRename(player) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = { vm.startArchive(player) }) {
-                            Icon(Icons.Default.Archive, contentDescription = "Архивировать", tint = MaterialTheme.colorScheme.onBackground)
+        topBar = { ScreenHeader("Игроки", onBack) },
+        bottomBar = { ActionBar("Добавить игрока", icon = Icons.Default.Add, onClick = vm::add) },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            if (state.items.isEmpty()) {
+                EmptyListMessage(Icons.Default.People, "Список игроков пока пуст")
+            } else {
+                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(state.items, key = { it.id }) { player ->
+                        Panel {
+                            Row(
+                                Modifier.fillMaxWidth().padding(end = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    Modifier.weight(1f).combinedClickable(
+                                        onClick = { vm.startRename(player) },
+                                        onClickLabel = "Переименовать игрока",
+                                        onLongClick = { vm.startRename(player) },
+                                    ).heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Text(player.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                                    Icon(Icons.Default.Edit, null, Modifier.size(22.dp))
+                                }
+                                IconButton(onClick = { vm.startArchive(player) }, modifier = Modifier.size(56.dp)) {
+                                    Icon(Icons.Default.Archive, "Архивировать игрока ${player.name}")
+                                }
+                            }
                         }
                     }
                 }

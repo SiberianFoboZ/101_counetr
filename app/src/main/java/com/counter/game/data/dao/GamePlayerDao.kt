@@ -15,6 +15,15 @@ data class GamePlayerWithScore(
     val totalScore: Int,
 )
 
+data class ScoreRow(
+    val id: Long,
+    val playerId: Long,
+    val displayName: String,
+    val totalScore: Int,
+    val lastDelta: Int,
+    val roundNumber: Int,
+)
+
 @Dao
 interface GamePlayerDao {
     @Query("SELECT * FROM game_players WHERE game_id = :gameId ORDER BY seat_order ASC")
@@ -34,6 +43,22 @@ interface GamePlayerDao {
 
     @Query(SCORES_SQL)
     suspend fun scores(gameId: Long): List<GamePlayerWithScore>
+
+    // Итог и изменение читаются одним запросом, в том числе при обнулении счёта.
+    @Query("""
+        SELECT gp.id, gp.player_id AS playerId, gp.display_name AS displayName,
+               COALESCE(SUM(e.delta_score), 0) AS totalScore,
+               COALESCE(SUM(CASE WHEN r.round_number = latest.n THEN e.delta_score ELSE 0 END), 0) AS lastDelta,
+               latest.n AS roundNumber
+        FROM game_players gp
+        CROSS JOIN (SELECT COALESCE(MAX(round_number), 0) AS n FROM rounds WHERE game_id = :gameId) latest
+        LEFT JOIN round_entries e ON e.game_player_id = gp.id
+        LEFT JOIN rounds r ON r.id = e.round_id
+        WHERE gp.game_id = :gameId
+        GROUP BY gp.id
+        ORDER BY gp.seat_order
+    """)
+    fun observeBoard(gameId: Long): Flow<List<ScoreRow>>
 
     @Query(
         """

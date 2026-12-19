@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.counter.game.data.db.AppDatabase
 import com.counter.game.data.db.DatabaseSeeder
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -94,11 +95,31 @@ class GamesRepositoryTest {
     }
 
     @Test
+    fun historyIdentifiesWinnerWithBonusEvenWhenAnotherPlayerHasZero() = runBlocking {
+        val ids = db.playerDao().listActive().take(2).map { it.id }
+        val game = repo.startGame(NewGameInput(101, ids))
+        val players = db.gamePlayerDao().listByGame(game)
+        val winner = players.first().id
+        repo.saveRound(RoundInput(game, winner, winnerDelta = -20))
+        repo.saveRound(RoundInput(game, winner, winnerDelta = -40, manualDelta = emptyMap()))
+        repo.saveRound(RoundInput(game, null, manualDelta = mapOf(winner to 5)))
+        val entries = db.roundEntryDao().observeCards(game).first()
+        assertEquals(listOf(1, 2), entries.filter { it.wonRound() }.map { it.roundNumber })
+        assertTrue(entries.filter { it.wonRound() }.all { it.gamePlayerId == winner })
+    }
+
+    @Test
     fun pauseChangesStatus() = runBlocking {
         val ids = db.playerDao().listActive().take(3).map { it.id }
         val gameId = repo.startGame(NewGameInput(thresholdScore = 101, selectedPlayerIds = ids))
         repo.pause(gameId)
         assertEquals("PAUSED", db.gameDao().byId(gameId)?.status)
+        val paused = requireNotNull(db.gameDao().observeLatestPaused().first())
+        assertEquals(gameId, paused.id)
+        assertEquals(3, paused.playerCount)
+        assertEquals(0, paused.roundNumber)
+        repo.resume(gameId)
+        assertEquals(null, db.gameDao().observeLatestPaused().first())
     }
 
     @Test
@@ -125,6 +146,8 @@ class GamesRepositoryTest {
             ),
         )
         assertEquals(95, db.gamePlayerDao().totalScore(gameId, gpIds[0]))
+        val board = db.gamePlayerDao().observeBoard(gameId)
+        assertEquals(45, board.first().first().lastDelta)
 
         // +6 → ровно 101 → счёт обнуляется.
         repo.saveRound(
@@ -135,6 +158,12 @@ class GamesRepositoryTest {
             ),
         )
         assertEquals(0, db.gamePlayerDao().totalScore(gameId, gpIds[0]))
+        val rows = board.first()
+        assertEquals(gpIds, rows.map { it.id })
+        assertEquals(3, rows.first().roundNumber)
+        assertEquals(0, rows.first().totalScore)
+        assertEquals(-95, rows.first().lastDelta)
+        assertEquals(0, rows.last().lastDelta)
     }
 
     @Test

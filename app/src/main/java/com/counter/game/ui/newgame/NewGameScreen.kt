@@ -1,44 +1,24 @@
 package com.counter.game.ui.newgame
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.counter.game.AppContainer
+import com.counter.game.ui.common.*
 import com.counter.game.ui.viewModelFactory
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun NewGameScreen(
     container: AppContainer,
@@ -63,106 +43,49 @@ fun NewGameScreen(
         }
     }
 
+    val count = state.selectedIds.size
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Новая игра") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            )
+        topBar = { ScreenHeader("Новая игра", onBack, "Выбрано $count из 10") },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        bottomBar = {
+            ActionBar(if (state.isStarting) "Создаём игру…" else "Начать игру", count in 2..10 && !state.isStarting,
+                Icons.Default.PlayArrow, onClick = vm::start)
         },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background,
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(16.dp),
-        ) {
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "Выберите от 2 до 10 игроков",
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Text(
-                        "Выбрано: ${state.selectedIds.size}",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                IconButton(
-                    onClick = { vm.addPlayer() },
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        Icons.Default.Add,
-                        contentDescription = "Добавить игрока",
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
+                Text("От 2 до 10 игроков", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                OutlinedButton(onClick = { vm.addPlayer() }, modifier = Modifier.heightIn(min = 52.dp)) {
+                    Icon(Icons.Default.Add, null)
+                    Text("Добавить")
                 }
             }
-            state.errorMessage?.let { msg ->
-                Text(
-                    msg,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
-            }
+            state.errorMessage?.let { Text(it, Modifier.padding(16.dp)) }
             if (state.players.isEmpty()) {
-                Text(
-                    "Нет ни одного игрока. Нажмите «+», чтобы добавить.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 24.dp),
-                )
+                EmptyListMessage(Icons.Default.People, "Добавьте первого игрока")
             } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    contentPadding = PaddingValues(16.dp, 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(state.players, key = { it.id }) { p ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { vm.toggle(p.id) }
-                                .padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                checked = p.id in state.selectedIds,
-                                onCheckedChange = { vm.toggle(p.id) },
-                            )
-                            Text(p.name, color = MaterialTheme.colorScheme.onBackground)
+                        val selected = p.id in state.selectedIds
+                        Panel(selected = selected) {
+                            Row(
+                                Modifier.fillMaxWidth().toggleable(selected, role = Role.Checkbox) { vm.toggle(p.id) }
+                                    .heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Checkbox(checked = selected, onCheckedChange = null)
+                                Text(p.name, fontSize = 17.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                            }
                         }
                     }
-                }
-                Button(
-                    onClick = vm::start,
-                    enabled = !state.isStarting,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 16.dp)
-                        .sizeIn(minHeight = 56.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    ),
-                ) {
-                    Text(if (state.isStarting) "Старт…" else "Старт")
                 }
             }
         }

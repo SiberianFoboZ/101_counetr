@@ -25,8 +25,7 @@ class RulesViewModel(private val container: AppContainer) : ViewModel() {
         container.rulesRepository.observeAll(),
         _local,
     ) { rules, local ->
-        val knownLabels = rules.associate { it.appliesToCard to it.appliesToCard }
-        local.copy(rules = rules, cardLabels = local.cardLabels + knownLabels)
+        local.copy(rules = rules)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RulesState())
 
     init {

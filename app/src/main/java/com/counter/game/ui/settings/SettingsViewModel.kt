@@ -35,7 +35,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun updateThreshold(value: Int) { _state.value = _state.value.copy(thresholdScore = value) }
     fun updateFontScale(value: Float) { _state.value = _state.value.copy(fontScale = value) }
 
-    fun save() {
+    fun save(onSaved: () -> Unit) {
         viewModelScope.launch {
             val ui = _state.value
             container.settingsRepository.update(
@@ -45,6 +45,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 thresholdScore = ui.thresholdScore,
                 fontScale = ui.fontScale,
             )
+            onSaved()
         }
     }
 

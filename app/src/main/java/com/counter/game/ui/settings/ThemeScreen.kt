@@ -18,20 +18,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.counter.game.AppContainer
+import com.counter.game.ui.common.ScreenHeader
 import com.counter.game.ui.theme.ThemePalette
 import com.counter.game.ui.theme.ThemePreset
 import com.counter.game.ui.theme.ThemeToken
@@ -64,21 +59,7 @@ fun ThemeScreen(
     val state by vm.state.collectAsState()
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Тема") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Назад")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            )
-        },
+        topBar = { ScreenHeader("Тема", onBack) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
         Surface(
@@ -95,7 +76,7 @@ fun ThemeScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
-                    SectionHeader("Пресеты")
+                    SectionHeader("Цветовые схемы")
                     Spacer(Modifier.size(8.dp))
                     PresetGrid(selected = state.preset, onSelect = vm::selectPreset)
                 }
@@ -113,8 +94,8 @@ fun ThemeScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            SectionHeader("Тонкая настройка")
-                            Button(
+                            SectionHeader("Свои цвета")
+                            androidx.compose.material3.OutlinedButton(
                                 onClick = vm::resetCustomToDefaults,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.surface,
@@ -135,12 +116,12 @@ fun ThemeScreen(
                         Spacer(Modifier.size(8.dp))
                         Button(
                             onClick = { vm.selectPreset(ThemePreset.CUSTOM) },
-                            modifier = Modifier.fillMaxWidth().sizeIn(minHeight = 48.dp),
+                            modifier = Modifier.fillMaxWidth().sizeIn(minHeight = 56.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary,
                             ),
-                        ) { Text("Создать свою") }
+                        ) { Text("Настроить цвета") }
                     }
                 }
             }
@@ -194,9 +175,9 @@ private fun PresetCard(
             .border(
                 width = if (isSelected) 2.dp else 1.dp,
                 color = if (isSelected) MaterialTheme.colorScheme.primary else outline,
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(16.dp),
             )
-            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(8.dp),
     ) {
@@ -204,15 +185,15 @@ private fun PresetCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .background(bg, RoundedCornerShape(4.dp))
-                .border(1.dp, outline, RoundedCornerShape(4.dp)),
+                .background(bg, RoundedCornerShape(10.dp))
+                .border(1.dp, outline, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Text("A a", color = fg, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text("101", color = fg, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         }
         Spacer(Modifier.size(6.dp))
         Text(
-            preset.displayName,
+            (if (isSelected) "✓  " else "") + preset.displayName,
             fontSize = 13.sp,
             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
             color = MaterialTheme.colorScheme.onSurface,
@@ -231,17 +212,17 @@ private fun ThemePreview(palette: ThemePalette) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(surface, RoundedCornerShape(8.dp))
-            .border(1.dp, outline, RoundedCornerShape(8.dp))
+            .background(surface, RoundedCornerShape(16.dp))
+            .border(1.dp, outline, RoundedCornerShape(16.dp))
             .padding(12.dp),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(surfaceVariant, RoundedCornerShape(6.dp))
+                .background(surfaceVariant, RoundedCornerShape(12.dp))
                 .padding(8.dp),
         ) {
-            Text("Заголовок секции", color = onSurface, fontWeight = FontWeight.SemiBold)
+            Text("Общий счёт", color = onSurface, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.size(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -251,17 +232,17 @@ private fun ThemePreview(palette: ThemePalette) {
                     .background(fg, CircleShape),
             )
             Spacer(Modifier.size(8.dp))
-            Text("Обычный текст на фоне", color = fg)
+            Text("Игрок 1  ·  42 очка", color = onSurface)
         }
         Spacer(Modifier.size(8.dp))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(fg, RoundedCornerShape(6.dp))
+                .background(fg, RoundedCornerShape(12.dp))
                 .padding(vertical = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Кнопка", color = bg)
+            Text("Новый раунд", color = bg)
         }
     }
 }
@@ -285,8 +266,8 @@ private fun TokenEditor(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
