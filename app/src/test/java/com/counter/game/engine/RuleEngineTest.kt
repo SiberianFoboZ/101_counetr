@@ -9,6 +9,32 @@ import org.junit.Test
 
 class RuleEngineTest {
 
+    @Test
+    fun accumulatedDeltaWorksInBothPhases() {
+        val base = rule("base", "6", 20, """
+            {"version":2,"match":{"nominal":{"op":"any"},"suit":"any"},
+             "then":{"type":"base_value"},"else":{"type":"const","value":0}}
+        """)
+        val bonus = rule("bonus", "6", 10, """
+            {"version":2,"match":{"nominal":{"op":"any"},"suit":"any",
+             "condition":{"op":"==","left":"round_delta_so_far","right":{"type":"const","value":6}}},
+             "then":{"type":"const","value":3},"else":{"type":"const","value":0}}
+        """)
+        val ctx = RuleContext(settings, cardDefs, handOf("6" to 1))
+        val engine = RuleEngine()
+        assertEquals(9, engine.computeWith(engine.prepare(listOf(bonus, base)), ctx))
+        val final = bonus.copy(definitionJson = bonus.definitionJson.replace(
+            "{", """{"kind":"final_adjustment",""",
+        ))
+        assertEquals(9, engine.computeManualWith(engine.prepare(listOf(final)), ctx, 6))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun malformedEnabledRuleBlocksScoring() {
+        RuleEngine().prepare(listOf(rule("invalid", "6", 0, "{")))
+    }
+
+
     private val cardDefs: Map<String, CardDefinitionEntity> = listOf(
         CardDefinitionEntity(code = "6", label = "6", baseValue = 6, isFace = false),
         CardDefinitionEntity(code = "9", label = "9", baseValue = 0, isFace = false),

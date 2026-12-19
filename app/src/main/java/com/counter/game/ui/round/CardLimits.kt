@@ -151,3 +151,11 @@ private fun queenTotalInRound(allHands: Map<Long, Map<String, Int>>): Int =
 
 private fun kingTotalInRound(allHands: Map<Long, Map<String, Int>>): Int =
     allHands.values.sumOf { hand -> hand.entries.filter { it.key.startsWith("K_") }.sumOf { it.value } }
+
+/** Проверка при смене бонуса после раздачи карт. */
+fun fitsWinnerBonus(hands: Map<Long, Map<String, Int>>, bonus: Int): Boolean = when (bonus) {
+    -40 -> sumAcrossPlayers(hands, "Q_spades") == 0
+    -50 -> sumAcrossPlayers(hands, "K_spades") == 0
+    -20 -> queenTotalInRound(hands) <= 3 && sumAcrossPlayers(hands, "Q_hearts") <= 2
+    else -> true
+}

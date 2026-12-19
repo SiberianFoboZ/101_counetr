@@ -5,6 +5,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CardLimitsTest {
+    @Test
+    fun bonusCannotInvalidateCardsAlreadyDealt() {
+        val hands = mapOf(1L to mapOf("Q_spades" to 1), 2L to mapOf("K_spades" to 1))
+        org.junit.Assert.assertFalse(fitsWinnerBonus(hands, -40))
+        org.junit.Assert.assertFalse(fitsWinnerBonus(hands, -50))
+        org.junit.Assert.assertTrue(fitsWinnerBonus(hands, -20))
+        org.junit.Assert.assertFalse(fitsWinnerBonus(mapOf(1L to mapOf("Q_hearts" to 3)), -20))
+    }
+
 
     private fun hands(vararg pairs: Pair<Long, Map<String, Int>>): Map<Long, Map<String, Int>> =
         pairs.toMap()

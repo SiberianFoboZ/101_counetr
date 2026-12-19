@@ -169,7 +169,7 @@ private fun CounterNavHost(container: com.counter.game.AppContainer) {
                 // SnackbarHostState.showSnackbar приостанавливал навигацию на ~4 секунды.
                 onSaved = { navController.popBackStack() },
                 onBack = { navController.popBackStack() },
-                navBackStackEntry = entry,
+                gameEntry = navController.previousBackStackEntry,
             )
         }
         composable(

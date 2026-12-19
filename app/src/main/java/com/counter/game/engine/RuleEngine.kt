@@ -30,6 +30,14 @@ data class RuleContext(
  * Возвращает deltaScore (может быть отрицательным).
  */
 class RuleEngine {
+    fun prepare(rules: List<RuleEntity>) = rules.filter { it.enabled }
+        .sortedByDescending { it.priority }
+        .map { rule ->
+            rule to requireNotNull(RuleDefinition.parseOrNull(rule.definitionJson)) {
+                "Проверьте правило «${rule.name}» в настройках"
+            }
+        }
+
     /**
      * Алгоритм по ТЗ, раздел 2.6:
      * 1) сортируем включённые правила по priority DESC;
@@ -89,8 +97,8 @@ class RuleEngine {
             if (!suitOk) continue
 
             val condOk = def.match.condition?.let { c ->
-                val l = resolveOperand(c.left, ctx, appliesTo = rule.appliesToCard)
-                val r = resolveOperand(c.right, ctx, appliesTo = rule.appliesToCard)
+                val l = resolveOperand(c.left, ctx, appliesTo = rule.appliesToCard, roundDelta = rawDelta)
+                val r = resolveOperand(c.right, ctx, appliesTo = rule.appliesToCard, roundDelta = rawDelta)
                 compare(c.op, l, r)
             } ?: true
 
@@ -152,8 +160,8 @@ class RuleEngine {
         var finalDelta = 0
         for ((_, def) in finalAdjustments) {
             val condOk = def.match.condition?.let { c ->
-                val l = resolveOperand(c.left, ctx, appliesTo = null, totalOverride = totalAfter)
-                val r = resolveOperand(c.right, ctx, appliesTo = null, totalOverride = totalAfter)
+                val l = resolveOperand(c.left, ctx, appliesTo = null, totalOverride = totalAfter, roundDelta = roundDelta)
+                val r = resolveOperand(c.right, ctx, appliesTo = null, totalOverride = totalAfter, roundDelta = roundDelta)
                 compare(c.op, l, r)
             } ?: true
             // Финальные правила: без аплиса и без карточной арифметики. Просто then.
@@ -176,6 +184,7 @@ class RuleEngine {
         op: RuleDefinition.Operand,
         ctx: RuleContext,
         appliesTo: String?,
+        roundDelta: Int,
         totalOverride: Int? = null,
     ): Int = when (op) {
         is RuleDefinition.Operand.Const -> op.value
@@ -183,7 +192,7 @@ class RuleEngine {
             val code = appliesTo ?: return 0
             ctx.hand.cards.filter { it.cardCode == code }.sumOf { it.count }
         }
-        RuleDefinition.Operand.RoundDeltaSoFar -> 0
+        RuleDefinition.Operand.RoundDeltaSoFar -> roundDelta
         RuleDefinition.Operand.DistinctCardCodes -> ctx.hand.cards
             .filter { it.count > 0 }
             .map { it.cardCode }
